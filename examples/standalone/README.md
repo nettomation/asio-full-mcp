@@ -97,5 +97,5 @@ printf '%s\n' \
   | ./build/hello_server --stdio
 ```
 
-Without `--stdio` it serves Streamable HTTP and WebSocket (see the main
-README for options and environment variables).
+Without `--stdio` it serves Streamable HTTP and WebSocket (see
+[docs/configuration.md](../../docs/configuration.md) for options and environment variables).

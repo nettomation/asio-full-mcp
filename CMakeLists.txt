@@ -331,7 +331,7 @@ endif()
 if(ASIO_FULL_MCP_BUILD_APPS AND MCP_BUILD_EXAMPLES)
     asio_full_mcp_add_server(mcp_example_server PLUGINS mcp_example_plugins
         SOURCES examples/example_server/main.cpp)
-    # Test fixture for the official MCP conformance suite (README
+    # Test fixture for the official MCP conformance suite (docs/testing.md
     # "Conformance", CI job "conformance"); not a server to deploy.
     asio_full_mcp_add_server(mcp_conformance_server PLUGINS mcp_conformance_plugin
         SOURCES examples/conformance_server/main.cpp)

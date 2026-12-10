@@ -18,7 +18,7 @@
 // client capabilities). MissingRequiredClientCapability: thrown by a handler
 // that needs a capability the client did not declare.
 // ToolRegistry: the registered tools; changes fire list_changed.
-// Not thread-safe: register at startup (see README).
+// Not thread-safe: register at startup (see docs/extending.md).
 // ToolContext: what a handler gets about the current call - request id,
 // shutdown flag, report_progress(), questions to the client (elicit(),
 // sample(), list_roots(), ask(); client_input.hpp), log(), MCP session id,
