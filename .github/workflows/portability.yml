@@ -3,15 +3,12 @@
 
 name: Portability (macOS + Windows)
 
-# Non-blocking macOS and Windows builds. Hosted macOS runners cost ~10x and
-# Windows ~1.7x Linux minutes on a private repository, so this runs only
-# manually (Actions tab -> Run workflow) and on pull requests that change
-# this file itself. A manual run can build one platform only (`platforms`
-# input), e.g. `gh workflow run portability.yml --ref <branch> -f
-# platforms=windows`. Measured per run: macOS ~7 min, Windows ~27-36 min
-# (no build cache; MSVC compiles Boost.Beast/Asio slowly).
-# Each job is continue-on-error (non-blocking until the repository goes
-# public, plan issue #1 step 4).
+# macOS and Windows builds + tests, on every pull request and push to main
+# (same triggers as ci.yml; hosted runners are free for public repositories).
+# Blocking: a failing platform fails the check. A manual run can build one
+# platform only (`platforms` input), e.g. `gh workflow run portability.yml
+# --ref <branch> -f platforms=windows`. Measured per run: macOS ~7 min,
+# Windows ~27-36 min (no build cache; MSVC compiles Boost.Beast/Asio slowly).
 
 on:
   workflow_dispatch:
@@ -21,9 +18,11 @@ on:
         type: choice
         default: all
         options: [all, windows, macos]
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
   pull_request:
-    paths:
-      - '.github/workflows/portability.yml'
+    paths-ignore: ['**.md']
 
 concurrency:
   group: portability-${{ github.ref }}
@@ -37,12 +36,11 @@ jobs:
     name: ${{ startsWith(matrix.os, 'windows') && 'Windows (MSVC, preinstalled OpenSSL)' || 'macOS (AppleClang, Homebrew OpenSSL)' }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
-    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
         # The `platforms` input of a manual run picks the jobs; pull requests
-        # (no inputs) build both. A plain list, because matrix `include`
+        # and pushes (no inputs) build both. A plain list, because matrix `include`
         # entries would add an excluded platform back.
         os: ${{ fromJSON(inputs.platforms == 'windows' && '["windows-latest"]' || (inputs.platforms == 'macos' && '["macos-latest"]' || '["macos-latest", "windows-latest"]')) }}
     defaults:
