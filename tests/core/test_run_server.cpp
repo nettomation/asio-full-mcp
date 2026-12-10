@@ -239,29 +239,29 @@ TEST_CASE("run_server(ServerOptions): serves HTTP on the given address and stops
 
 TEST_CASE("run_server(ServerOptions): DNS-rebinding protection from ServerOptions and the environment") {
     const std::string kNotFound = "HTTP/1.1 404 Not Found", kForbidden = "HTTP/1.1 403 Forbidden";
-    test_env::unset("MCP_ALLOWED_HOSTS");
-    test_env::unset("MCP_DNS_REBINDING_PROTECTION");
+    asio_full_mcp::testing::unset_env("MCP_ALLOWED_HOSTS");
+    asio_full_mcp::testing::unset_env("MCP_DNS_REBINDING_PROTECTION");
 
     // Default: on, loopback names only.
     REQUIRE(statuses_for_hosts(ServerOptions{}, {"localhost:1", "[::1]", "evil.example"}) ==
             std::vector<std::string>({kNotFound, kNotFound, kForbidden}));
 
     // MCP_ALLOWED_HOSTS and ServerOptions::allowed_hosts both apply.
-    test_env::set("MCP_ALLOWED_HOSTS", "env.example.test");
+    asio_full_mcp::testing::set_env("MCP_ALLOWED_HOSTS", "env.example.test");
     ServerOptions with_hosts;
     with_hosts.allowed_hosts = {"code.example.test"};
     REQUIRE(statuses_for_hosts(with_hosts, {"env.example.test", "CODE.example.test:8443", "evil.example"}) ==
             std::vector<std::string>({kNotFound, kNotFound, kForbidden}));
-    test_env::unset("MCP_ALLOWED_HOSTS");
+    asio_full_mcp::testing::unset_env("MCP_ALLOWED_HOSTS");
 
     // MCP_DNS_REBINDING_PROTECTION=0 turns it off ...
-    test_env::set("MCP_DNS_REBINDING_PROTECTION", "0");
+    asio_full_mcp::testing::set_env("MCP_DNS_REBINDING_PROTECTION", "0");
     REQUIRE(statuses_for_hosts(ServerOptions{}, {"evil.example"}) == std::vector<std::string>({kNotFound}));
     // ... unless the application set the field: code wins over the environment.
     ServerOptions forced_on;
     forced_on.dns_rebinding_protection = true;
     REQUIRE(statuses_for_hosts(forced_on, {"evil.example"}) == std::vector<std::string>({kForbidden}));
-    test_env::unset("MCP_DNS_REBINDING_PROTECTION");
+    asio_full_mcp::testing::unset_env("MCP_DNS_REBINDING_PROTECTION");
 
     ServerOptions off;
     off.dns_rebinding_protection = false;

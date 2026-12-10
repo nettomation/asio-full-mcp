@@ -10,15 +10,15 @@
 //
 // POSIX has setenv()/unsetenv(); MSVC has neither, but _putenv_s(), where an
 // empty value removes the variable. Both update what std::getenv() sees.
-//   test_env::set("MCP_STATS", "0");              // overwrite
-//   test_env::set("MCP_INIT_MAX_PER_MINUTE", "1000", false);  // keep an existing value
-//   test_env::unset("MCP_STATS");
+//   asio_full_mcp::testing::set_env("MCP_STATS", "0");  // overwrite
+//   asio_full_mcp::testing::set_env("MCP_INIT_MAX_PER_MINUTE", "1000", false);  // keep an existing value
+//   asio_full_mcp::testing::unset_env("MCP_STATS");
 // Values must not be empty (on Windows that would remove the variable).
 // ============================================================================
 
-namespace test_env {
+namespace asio_full_mcp::testing {
 
-inline void set(const char* name, const char* value, bool overwrite = true) {
+inline void set_env(const char* name, const char* value, bool overwrite = true) {
 #if defined(_WIN32)
     if (!overwrite && std::getenv(name) != nullptr) return;
     _putenv_s(name, value);
@@ -27,7 +27,7 @@ inline void set(const char* name, const char* value, bool overwrite = true) {
 #endif
 }
 
-inline void unset(const char* name) {
+inline void unset_env(const char* name) {
 #if defined(_WIN32)
     _putenv_s(name, "");
 #else
@@ -35,4 +35,4 @@ inline void unset(const char* name) {
 #endif
 }
 
-}  // namespace test_env
+}  // namespace asio_full_mcp::testing

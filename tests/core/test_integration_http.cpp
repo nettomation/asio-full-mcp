@@ -137,7 +137,7 @@ private:
 // The demo tools/resources/prompts (multiply, slow_countdown, config://...)
 // on an open /mcp (see test_helpers.hpp).
 std::shared_ptr<McpServerState> make_full_state() {
-    return mcp_test::make_server();
+    return asio_full_mcp::testing::make_server();
 }
 
 } // namespace

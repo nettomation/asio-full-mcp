@@ -167,7 +167,7 @@ std::size_t index_of_response(const std::vector<json>& sent, const json& id) {
 } // namespace
 
 TEST_CASE("RpcSession: run_message_loop answers concurrently and drains before returning") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     const std::string session = state->sessions.create_session("2025-06-18", json::object());
     auto run = run_loop(*state, session, {
         R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"slow_countdown","arguments":{"steps":1},"_meta":{"progressToken":1}}})",
@@ -184,7 +184,7 @@ TEST_CASE("RpcSession: run_message_loop answers concurrently and drains before r
 }
 
 TEST_CASE("RpcSession: run_message_loop elicits when initialize declared it, and end of input cancels") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     const std::string session = state->sessions.create_session("2025-06-18", json::object());
     auto asked = [](const std::vector<json>& sent) {
         for (const auto& m : sent) if (m.value("method", "") == "elicitation/create") return true;

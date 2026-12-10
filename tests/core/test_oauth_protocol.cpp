@@ -18,8 +18,8 @@ namespace {
 
 // Sets a test-only MCP_OAUTH_TOKEN_KEY for the lifetime of the object.
 struct TestKey {
-    TestKey() { test_env::set("MCP_OAUTH_TOKEN_KEY", std::string(64, 'b').c_str()); }
-    ~TestKey() { test_env::unset("MCP_OAUTH_TOKEN_KEY"); }
+    TestKey() { asio_full_mcp::testing::set_env("MCP_OAUTH_TOKEN_KEY", std::string(64, 'b').c_str()); }
+    ~TestKey() { asio_full_mcp::testing::unset_env("MCP_OAUTH_TOKEN_KEY"); }
 };
 
 constexpr long long kNow = 1'800'000'000;
@@ -120,7 +120,7 @@ TEST_CASE("OAuth: dynamic client registration") {
 }
 
 TEST_CASE("OAuth: without MCP_OAUTH_TOKEN_KEY nothing is issued") {
-    test_env::unset("MCP_OAUTH_TOKEN_KEY");
+    asio_full_mcp::testing::unset_env("MCP_OAUTH_TOKEN_KEY");
     auto r = register_client(json{{"redirect_uris", {kRedirect}}}, kNow);
     REQUIRE(std::holds_alternative<OAuthError>(r));
     REQUIRE_EQ(std::get<OAuthError>(r).error, std::string("server_error"));
@@ -226,7 +226,7 @@ TEST_CASE("OAuth: token kinds can't stand in for each other") {
     REQUIRE_EQ(token({{"grant_type", "refresh_token"}, {"refresh_token", access}}, id).body["error"].get<std::string>(),
                std::string("invalid_grant"));
     // Another key: nothing opens.
-    test_env::set("MCP_OAUTH_TOKEN_KEY", std::string(64, 'c').c_str());
+    asio_full_mcp::testing::set_env("MCP_OAUTH_TOKEN_KEY", std::string(64, 'c').c_str());
     REQUIRE_FALSE(subject_from_access_token(access, kNow).has_value());
 }
 
@@ -260,7 +260,7 @@ TEST_CASE("OAuth: a token without an object subject is not an access token") {
 // sealed by the code before seal()/open() were split into seal_with()/
 // open_with() (test key 'd'*64, expires 2100, placeholder subject) still opens.
 TEST_CASE("OAuth: an access token sealed before the crypto refactor still validates") {
-    test_env::set("MCP_OAUTH_TOKEN_KEY", std::string(64, 'd').c_str());
+    asio_full_mcp::testing::set_env("MCP_OAUTH_TOKEN_KEY", std::string(64, 'd').c_str());
     const std::string old_token =
         "h0gcAjY8oUSqtLUrJioI4PRYsEbSCxXD8Gqpz1oQrBNTcLoudTmxfBVJ8QFhkaYVUhwhOck25O45WmWTEZkr7ydMn2redfr4HFOFT5o_"
         "GnGmDH4JRNvA0llccbhmBI3R0bFpDRjiaVIH5EwOXWqdbYM41mc";
@@ -268,5 +268,5 @@ TEST_CASE("OAuth: an access token sealed before the crypto refactor still valida
     REQUIRE(subject.has_value());
     json s = *subject;
     REQUIRE_EQ(s["u"].get<std::string>(), std::string("user@example.invalid"));
-    test_env::unset("MCP_OAUTH_TOKEN_KEY");
+    asio_full_mcp::testing::unset_env("MCP_OAUTH_TOKEN_KEY");
 }

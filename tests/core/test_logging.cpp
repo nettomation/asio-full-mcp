@@ -19,7 +19,7 @@
 //     HTTP 404);
 //   - `logging` is advertised in initialize and server/discover.
 
-using namespace oauth_test;
+using namespace asio_full_mcp::testing::oauth;
 
 namespace {
 
@@ -239,7 +239,7 @@ TEST_CASE("logging over the message transports: log messages come before the res
 }
 
 TEST_CASE("logging over HTTP: 2025 session after setLevel gets an event stream, otherwise plain JSON") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     add_log_tool(*state);
     LoopbackServer server(state);
     json init = kInitialize;
@@ -264,7 +264,7 @@ TEST_CASE("logging over HTTP: 2025 session after setLevel gets an event stream, 
 }
 
 TEST_CASE("logging over HTTP: 2026-07-28 logs on the request's stream only with _meta logLevel") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     add_log_tool(*state);
     LoopbackServer server(state);
 

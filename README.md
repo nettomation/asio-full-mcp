@@ -22,19 +22,20 @@ on Boost.Asio coroutines (`net::awaitable`) and Boost.Beast.
 ## Contents
 
 1. [Quick start](#quick-start)
-2. [Repository layout](#repository-layout)
-3. [How a request flows (where to start reading)](#how-a-request-flows-where-to-start-reading)
-4. [Module reference](#module-reference)
-5. [Building](#building)
-6. [Running](#running)
-7. [Configuration (environment variables)](#configuration-environment-variables)
-8. [Security: DNS-rebinding protection](#security-dns-rebinding-protection)
-9. [Protocol notes](#protocol-notes)
-10. [Extending: plugins](#extending-plugins)
-11. [Authentication: OAuth 2.1](#authentication-oauth-21)
-12. [Testing](#testing)
-13. [Conformance (official MCP test suite)](#conformance-official-mcp-test-suite)
-14. [Known limitations](#known-limitations)
+2. [Use as a library](#use-as-a-library)
+3. [Repository layout](#repository-layout)
+4. [How a request flows (where to start reading)](#how-a-request-flows-where-to-start-reading)
+5. [Module reference](#module-reference)
+6. [Building](#building)
+7. [Running](#running)
+8. [Configuration (environment variables)](#configuration-environment-variables)
+9. [Security: DNS-rebinding protection](#security-dns-rebinding-protection)
+10. [Protocol notes](#protocol-notes)
+11. [Extending: plugins](#extending-plugins)
+12. [Authentication: OAuth 2.1](#authentication-oauth-21)
+13. [Testing](#testing)
+14. [Conformance (official MCP test suite)](#conformance-official-mcp-test-suite)
+15. [Known limitations](#known-limitations)
 
 ---
 
@@ -56,6 +57,105 @@ printf '%s\n' \
 
 ---
 
+## Use as a library
+
+A server is your own `main()` plus plugins; a plugin registers tools,
+resources, prompts or pages into the server state. The complete project is
+[`examples/standalone/`](examples/standalone/README.md) (CI builds and tests
+it); the snippets below are copied from it.
+
+A plugin with one tool (`hello_plugin.cpp`):
+
+<!-- snippet: examples/standalone/hello_plugin.cpp -->
+```cpp
+#include <asio_full_mcp/plugin_registry.hpp>
+#include <asio_full_mcp/server_state.hpp>
+
+namespace {
+
+void register_hello(McpServerState& state) {
+    state.tools.register_tool({
+        .name = "hello",
+        .description = "Returns a greeting for the given name",
+        .input_schema = {
+            {"type", "object"},
+            {"properties", {
+                {"name", {{"type", "string"}, {"description", "Who to greet"}}}
+            }},
+            {"required", json::array({"name"})}
+        },
+        .handler = [](const json& args, const ToolContext&) -> net::awaitable<json> {
+            co_return ToolRegistry::make_text_result("Hello, " + args.value("name", std::string("world")) + "!");
+        },
+        .annotations = {.title = "Say hello", .read_only = true, .destructive = false, .idempotent = true, .open_world = false}
+    });
+}
+
+} // namespace
+
+REGISTER_MCP_PLUGIN("hello", register_hello);
+```
+
+The server's `main()` (`main.cpp`); `--stdio` serves stdio, without it
+Streamable HTTP and WebSocket (see [Running](#running)):
+
+<!-- snippet: examples/standalone/main.cpp -->
+```cpp
+#include <asio_full_mcp/run_server.hpp>
+#include <asio_full_mcp/server_identity.hpp>
+
+int main(int argc, char* argv[]) {
+    // How the server introduces itself (initialize -> serverInfo).
+    asio_full_mcp::set_server_identity({.name = "hello-server", .version = "0.1.0", .title = "Hello example"});
+
+    // Command-line flags (--stdio, --port, --bind, --cert, --key, ...). To
+    // configure the server in code instead, fill asio_full_mcp::ServerOptions
+    // (e.g. from parse_server_options(argc, argv)) and call run_server(options).
+    return asio_full_mcp::run_server(argc, argv);
+}
+```
+
+`CMakeLists.txt` of your project, with the library either installed
+(`cmake --install build --prefix <prefix>`, see [Install](#install); then
+configure your project with `-DCMAKE_PREFIX_PATH=<prefix>`) or fetched at a
+release tag:
+
+```cmake
+find_package(asio-full-mcp 0.1 CONFIG REQUIRED)
+
+# or, without an install step:
+# include(FetchContent)
+# FetchContent_Declare(asio_full_mcp
+#     GIT_REPOSITORY https://github.com/nettomation/asio-full-mcp.git
+#     GIT_TAG v0.1.0
+#     GIT_SHALLOW TRUE)
+# FetchContent_MakeAvailable(asio_full_mcp)
+
+asio_full_mcp_add_plugin(hello_plugin SOURCES hello_plugin.cpp)
+asio_full_mcp_add_server(hello_server PLUGINS hello_plugin SOURCES main.cpp)
+asio_full_mcp_add_test(hello_tests PLUGINS hello_plugin SOURCES test_hello_plugin.cpp)
+```
+
+Plugin tests use `asio_full_mcp::testing` (installed with the package; the
+test runner's `main()` comes with it), here `test_hello_plugin.cpp`:
+
+<!-- snippet: examples/standalone/test_hello_plugin.cpp -->
+```cpp
+TEST_CASE("hello: greets the given name") {
+    auto state = asio_full_mcp::testing::make_server();
+    json response = asio_full_mcp::testing::dispatch(*state, call_hello({{"name", "MCP"}}));
+    REQUIRE(response.contains("result"));
+    REQUIRE_EQ(response["result"]["content"][0]["text"].get<std::string>(), std::string("Hello, MCP!"));
+}
+```
+
+A plugin with its own sign-in reads the signed-in user with
+`signed_in_subject(ctx)`; its tests make an access token for any subject
+with `asio_full_mcp::testing::make_access_token()` (the last test in
+`test_hello_plugin.cpp`, details in [Testing](#testing)).
+
+---
+
 ## Repository layout
 
 ```
@@ -63,6 +163,7 @@ asio-full-mcp/
 ├── CMakeLists.txt          # targets: mcp_core, mcp_example_plugins, mcp_conformance_plugin (OBJECT libs), asio_full_mcp_core + asio_full_mcp_testing (installed libraries), mcp_example_server, mcp_conformance_server, mcp_server_tests, mcp_conformance_tests
 ├── cmake/                  # asio-full-mcpConfig.cmake.in (template of the installed CMake package config), AsioFullMcpHelpers.cmake (asio_full_mcp_add_plugin/_add_server/_add_test, installed too)
 ├── README.md
+├── CHANGELOG.md            # release notes (Keep a Changelog)
 ├── gen_certs.sh            # creates a local CA + server certificate in certs/ (for --cert/--key, see Running)
 │
 ├── include/asio_full_mcp/  # public plugin API: what a plugin includes ("asio_full_mcp/...")
@@ -98,9 +199,10 @@ asio-full-mcp/
 │   ├── (version.hpp)               # generated from cmake/version.hpp.in: ASIO_FULL_MCP_VERSION, library_version()
 │   └── testing/                    # asio_full_mcp::testing (installed): test framework + helpers for plugin tests
 │       ├── test_framework.hpp          # TEST_CASE, REQUIRE, REQUIRE_EQ, the self-registering test registry
-│       ├── test_helpers.hpp            # mcp_test::make_server(), mcp_test::dispatch()
-│       ├── oauth_test_helpers.hpp      # LoopbackServer (server on 127.0.0.1 + HTTP client), fake OAuth sign-in, TestKey
-│       └── test_env.hpp                # test_env::set()/unset(): environment variables on every platform
+│       ├── test_helpers.hpp            # asio_full_mcp::testing::make_server(), asio_full_mcp::testing::dispatch()
+│       ├── oauth_test_helpers.hpp      # asio_full_mcp::testing::oauth: LoopbackServer (server on 127.0.0.1 + HTTP client), fake OAuth sign-in, TestKey
+│       ├── access_tokens.hpp           # make_access_token(), access_token_subject(): sealed access tokens for any subject
+│       └── test_env.hpp                # asio_full_mcp::testing::set_env()/unset_env(): environment variables on every platform
 │
 ├── src/                    # core implementation (internal)
 │   ├── run_server.cpp              # CLI flags -> ServerOptions, io_context + worker threads, signal handling
@@ -149,15 +251,16 @@ asio-full-mcp/
 │
 └── tests/
     ├── core/               # core unit + integration tests (mcp_server_tests)
-    └── support/            # test_main.cpp: the test runner's main() of asio_full_mcp::testing
+    └── support/            # test_main.cpp (the test runner's main()) and access_tokens.cpp of asio_full_mcp::testing
 ```
 
 Include paths: `include/` (public API, `#include "asio_full_mcp/..."`) and
 `src/` (internal headers, e.g. `"dispatcher.hpp"`, `"transport/..."`,
 `"oauth/..."`). Plugins compile with `include/` only, exactly what the
 installed package gives them: `src/` is on the include path of the core
-(`mcp_core`) and of the core tests, never of a plugin target or of
-`asio_full_mcp::testing`. Every public header (`testing/` included)
+(`mcp_core`) and of the core tests, never of a plugin target; the
+`asio_full_mcp::testing` headers don't need it either (only its compiled
+`tests/support/access_tokens.cpp` uses the internal token code). Every public header (`testing/` included)
 compiles on its own (target `asio_full_mcp_header_check`, part of the normal
 build, option `ASIO_FULL_MCP_HEADER_CHECK`), so a public header that includes
 an internal one breaks the build.
@@ -247,7 +350,7 @@ WebSocket connections take the same path up to the upgrade in
 | `src/rate_limiter.hpp` | Thread-safe sliding-window `RateLimiter` with a global cap and bounded memory. |
 | `include/asio_full_mcp/host_validation.hpp`, `src/host_validation.hpp/.cpp` | DNS-rebinding protection: `HostValidation` (on/off + allowed hosts, in `McpServerState`), `check_host_and_origin()` (run first for every HTTP request by `run_http_protocol_loop()`), `host_of_authority()`/`host_of_origin()` parsing, `resolve_host_validation()` (ServerOptions + environment, used by `run_server()`), the bounded rejection log. See [Security](#security-dns-rebinding-protection). |
 | `src/trusted_proxy.hpp` | `trust_proxy()`, `client_key()`, `client_used_https()`, `client_host()`: believe proxy headers only with `MCP_TRUST_PROXY=1` and a loopback peer. |
-| `include/asio_full_mcp/testing/*`, `tests/support/test_main.cpp` | `asio_full_mcp::testing`: test framework, test runner `main()` and helpers for plugin tests, see [Testing](#testing). |
+| `include/asio_full_mcp/testing/*`, `tests/support/*.cpp` | `asio_full_mcp::testing`: test framework, test runner `main()` and helpers for plugin tests, see [Testing](#testing). |
 | `examples/example_server/main.cpp`, `examples/example_server/plugins/*` | The example server: its own `main()` and the demo plugins, see [Bundled plugins](#bundled-plugins). |
 
 ---
@@ -1393,18 +1496,37 @@ does, against the installed package):
 - the test runner's `main()` (`tests/support/test_main.cpp`, in the
   library): a test binary consists of `TEST_CASE`s only and exits non-zero
   when one fails;
-- `asio_full_mcp/testing/test_helpers.hpp`: `mcp_test::make_server()` (a
+- `asio_full_mcp/testing/test_helpers.hpp`: `asio_full_mcp::testing::make_server()` (a
   server from the linked plugins, optionally without some) and
-  `mcp_test::dispatch()` (one JSON-RPC request through the dispatcher the
+  `asio_full_mcp::testing::dispatch()` (one JSON-RPC request through the dispatcher the
   transports use, with optional session, token and callbacks);
-- `asio_full_mcp/testing/oauth_test_helpers.hpp`: `oauth_test::LoopbackServer`
+- `asio_full_mcp/testing/oauth_test_helpers.hpp`: `asio_full_mcp::testing::oauth::LoopbackServer`
   (a server on `127.0.0.1:<random port>` with a small HTTP client),
-  `oauth_test::fake_provider()` (a sign-in without network), `TestKey`
+  `asio_full_mcp::testing::oauth::fake_provider()` (a sign-in without network), `TestKey`
   (a test token key), the authorization-code steps; it also raises the
   sign-in and session rate limits for the test process (all test requests
   come from 127.0.0.1);
-- `asio_full_mcp/testing/test_env.hpp`: `test_env::set`/`unset`
+- `asio_full_mcp/testing/access_tokens.hpp`:
+  `asio_full_mcp::testing::make_access_token(subject, {.valid_for, .key_hex, .client})`
+  (an access token exactly as `POST /token` issues it, for any subject: tests
+  of a plugin with its own sign-in need no sign-in flow and no internal
+  headers) and `asio_full_mcp::testing::access_token_subject(token)` (the
+  subject of a valid, unexpired access token, the check `/mcp` makes); the
+  key is `MCP_OAUTH_TOKEN_KEY` (set by `TestKey`) unless `key_hex` is given;
+- `asio_full_mcp/testing/test_env.hpp`: `asio_full_mcp::testing::set_env`/`unset_env`
   (environment variables on POSIX and Windows).
+
+Everything is in namespace `asio_full_mcp::testing`, the loopback server and
+sign-in helpers in `asio_full_mcp::testing::oauth`. `TEST_CASE`, `REQUIRE`,
+`REQUIRE_FALSE` and `REQUIRE_EQ` are macros without a prefix (a test binary
+uses one test framework).
+
+```cpp
+asio_full_mcp::testing::oauth::TestKey key;  // MCP_OAUTH_TOKEN_KEY for this test
+const std::string token = asio_full_mcp::testing::make_access_token({{"account", "acc-1"}});
+json r = asio_full_mcp::testing::dispatch(*state, call, {.bearer_token = token});
+// in the tool: signed_in_subject(ctx) == {"account": "acc-1"}
+```
 
 ```cmake
 asio_full_mcp_add_test(my_tests PLUGINS my_plugin SOURCES test_my_plugin.cpp)
@@ -1460,6 +1582,7 @@ tests under `tests/core/`.
 | `test_elicitation.cpp` | Elicitation: capability rules, answers only from the asked session, answer mapping and schema check, shutdown; HTTP round trip with `greet_me` (question as SSE event, answer by POST, other session ignored), plain JSON for clients without the capability; sampling (2025-11-25): answer mapping (role + content, error = `cancel`, shutdown), stdio and HTTP round trips, no `sampling/createMessage` without the `sampling` capability; roots/list (2025-11-25): only to sessions that declared `roots`, error / malformed answer = `cancel`, stdio and HTTP round trips (other session ignored) |
 | `test_mrtr.cpp` | 2026-07-28 questions with a test-local confirming tool and `greet_me`: never `elicitation/create` to 2026 / never MRTR to 2025, URL-mode only, retry without the answer, wrong/tampered/foreign/expired/mismatched `requestState` (tool never acts), key without `MCP_OAUTH_TOKEN_KEY`; several requests of all three kinds in one round under caller-chosen keys, partial answers, capability filter, unasked answers ignored by default, non-object answers `-32602`, duplicate keys, MRTR on `prompts/get` (state bound to prompt + arguments), 2025-11-25: sampling without the capability, roots and prompt questions `unsupported` |
 | `test_mixed_revisions.cpp` | One server, a 2025-11-25 session client and a 2026-07-28 sessionless client at the same time (HTTP; stdio/WebSocket message loop): `initialize`/`ping`/`logging/setLevel` vs `-32601` + 404, `greet_me` as `elicitation/create` vs `InputRequiredResult`, one list change and one resource update on the GET stream (untagged) and the `subscriptions/listen` stream (tagged), log messages per revision, no cross-talk |
+| `test_access_tokens.cpp` | Public test tokens: `make_access_token()` passes `/mcp` and carries the subject, expired / foreign-key tokens refused, explicit key, real sign-in tokens and the pre-change token fixture read back with `access_token_subject()`, refresh tokens are not access tokens, errors for a non-object subject and a missing or malformed key |
 | `test_oauth_cimd.cpp` | Client metadata URLs, public-address filter, document checks, cache, sign-in with a URL client_id |
 | `test_conformance_plugin.cpp` (`examples/conformance_server/tests/`) | The conformance fixtures: exactly the suite's tool/resource/prompt names, exact contents (text, image, audio, embedded resources, error), progress 0/50/100, the logging tools (three info messages after `logging/setLevel`; `test_logging_tool` silent without `_meta` `logLevel`), JSON Schema 2020-12 keywords kept in `tools/list`, the 2025-11-25 elicitation questions (defaults, enum variants), `test_sampling` (the suite's sampling request, error result without sampling), the 2026-07-28 input-required flows under the suite's keys (one round, two rounds, tampered `requestState`, streamed call, sampling, roots, three requests in one round, capability filter, answers sent up front, the prompt), `test_missing_capability` (`-32021` without sampling) |
 | `test_meta_validation.cpp` | 2026-07-28 `_meta` validation (missing `_meta`/`protocolVersion`/`clientCapabilities` -> `-32602`, HTTP `400`; `clientInfo` optional; session-era requests unchecked) and required client capabilities (`required_client_capabilities`, thrown `MissingRequiredClientCapability` -> `-32021` with `data.requiredCapabilities`; HTTP `400` for 2026-07-28, `200` in 2025-11-25 sessions; stdio/WebSocket via `handle_rpc_text`) |

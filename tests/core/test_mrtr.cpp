@@ -5,7 +5,8 @@
 #include "asio_full_mcp/testing/test_helpers.hpp"
 #include "asio_full_mcp/server_state.hpp"
 #include "dispatcher.hpp"
-#include "oauth/protocol.hpp"  // internal: seal_claims() for test tokens
+#include "asio_full_mcp/testing/access_tokens.hpp"
+#include "asio_full_mcp/oauth_provider.hpp"
 #if !MRTR_RED_RUN
 #include "input_required.hpp"
 #include "asio_full_mcp/testing/test_env.hpp"
@@ -27,14 +28,13 @@ const std::string kModern = "2026-07-28";
 const json kFormCaps = {{"elicitation", {{"form", json::object()}}}};
 
 struct KeyEnv {
-    KeyEnv() { test_env::set("MCP_OAUTH_TOKEN_KEY", std::string(64, 'd').c_str()); }  // test-only key
-    ~KeyEnv() { test_env::unset("MCP_OAUTH_TOKEN_KEY"); }
+    KeyEnv() { asio_full_mcp::testing::set_env("MCP_OAUTH_TOKEN_KEY", std::string(64, 'd').c_str()); }  // test-only key
+    ~KeyEnv() { asio_full_mcp::testing::unset_env("MCP_OAUTH_TOKEN_KEY"); }
 };
 
 // An access token of the core OAuth server for the signed-in `user`.
 std::string user_token(const std::string& user) {
-    return *mcp_oauth::seal_claims({{"typ", "at"}, {"s", {{"user", user}}},
-                                     {"c", "x"}, {"exp", mcp_oauth::now_seconds() + 600}});
+    return asio_full_mcp::testing::make_access_token({{"user", user}}, {.valid_for = std::chrono::seconds(600)});
 }
 
 json modern_call(const std::string& tool, json args, json caps = kFormCaps, json extra = json::object(), int id = 1) {
@@ -112,7 +112,7 @@ void register_fake_switch(McpServerState& state, const std::string& name) {
 
 std::shared_ptr<McpServerState> make_switch_server() {
     switched().clear();
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     register_fake_switch(*state, "fake_switch");
     register_fake_switch(*state, "fake_switch_other");
     return state;
@@ -126,7 +126,7 @@ bool is_switched(const std::string& id) {
 } // namespace
 
 TEST_CASE("MRTR: never elicitation/create to a 2026-07-28 client, never MRTR to a 2025-11-25 one") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     int sent = 0;
     ToolContext::ElicitCallback legacy = [&](std::string, json) -> net::awaitable<ElicitResult> {
         ++sent;
@@ -148,7 +148,7 @@ TEST_CASE("MRTR: never elicitation/create to a 2026-07-28 client, never MRTR to 
 }
 
 TEST_CASE("MRTR: greet_me over a retry - accept, decline, cancel, invalid answer") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     json first = dispatch(*state, modern_call("greet_me", json::object()))["result"];
     const auto [key, request] = only_input_request(first);
     json req = request;
@@ -172,7 +172,7 @@ TEST_CASE("MRTR: greet_me over a retry - accept, decline, cancel, invalid answer
 }
 
 TEST_CASE("MRTR: a 2026-07-28 client with URL-mode elicitation only is not asked") {
-    auto open = mcp_test::make_server();
+    auto open = asio_full_mcp::testing::make_server();
     json r = dispatch(*open, modern_call("greet_me", json::object(), {{"elicitation", {{"url", json::object()}}}}))["result"];
     REQUIRE(text_of(r).find("can't ask") != std::string::npos);
 }
@@ -251,7 +251,7 @@ TEST_CASE("MRTR: wrong, tampered, foreign or mismatched requestState is rejected
 
 #if !MRTR_RED_RUN
 TEST_CASE("MRTR: expired requestState is rejected; the state is bound to principal, request and question") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     const long long now = mcp_oauth::now_seconds();
     json first = dispatch(*state, modern_call("greet_me", json::object()))["result"];
     const auto [key, request] = only_input_request(first);
@@ -282,8 +282,8 @@ TEST_CASE("MRTR: expired requestState is rejected; the state is bound to princip
 }
 
 TEST_CASE("MRTR: requestState key is separate from the OAuth token key and works without one") {
-    test_env::unset("MCP_OAUTH_TOKEN_KEY");
-    auto state = mcp_test::make_server();
+    asio_full_mcp::testing::unset_env("MCP_OAUTH_TOKEN_KEY");
+    auto state = asio_full_mcp::testing::make_server();
     json first = dispatch(*state, modern_call("greet_me", json::object()))["result"];
     json r = dispatch(*state, modern_call("greet_me", json::object(), kFormCaps,
                                           retry_params(first, {{"action", "accept"}, {"content", {{"name", "Ada"}}}}), 2))["result"];
@@ -311,7 +311,7 @@ const json kAda = {{"action", "accept"}, {"content", {{"name", "Ada"}}}};
 
 std::shared_ptr<McpServerState> make_ask_server() {
     complete_runs() = 0;
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     state->tools.register_tool({
         .name = "ask_three",
         .description = "Asks three things at once",

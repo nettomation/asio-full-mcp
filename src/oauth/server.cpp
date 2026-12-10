@@ -13,11 +13,7 @@
 namespace mcp_oauth {
 
 std::optional<json> subject_from_access_token(const std::string& token, long long now) {
-    auto claims = open_claims(token, "at", now);
-    if (!claims) return std::nullopt;
-    auto s = claims->find("s");
-    if (s == claims->end() || !s->is_object()) return std::nullopt;
-    return *s;
+    return access_token_subject_claim(open_claims(token, "at", now));
 }
 
 std::string new_demo_identity() { return random_id(); }

@@ -124,7 +124,7 @@ TEST_CASE("Stats: /stats.json counts sessions and tool calls through the dispatc
 }
 
 TEST_CASE("Stats: only for direct requests on this machine, hidden otherwise") {
-    test_env::unset("MCP_STATS");
+    asio_full_mcp::testing::unset_env("MCP_STATS");
     auto state = build_default_server(1, false, true);
     REQUIRE(get(*state, "/stats").result() == http::status::ok);
     REQUIRE(get(*state, "/stats.json", "::1").result() == http::status::ok);
@@ -152,14 +152,14 @@ TEST_CASE("Stats: only for direct requests on this machine, hidden otherwise") {
 }
 
 TEST_CASE("Stats: MCP_STATS=0 turns the pages and the log line off") {
-    test_env::set("MCP_STATS", "0");
+    asio_full_mcp::testing::set_env("MCP_STATS", "0");
     auto state = build_default_server(1, false, true);
     REQUIRE(state->http_routes.find("/stats") == nullptr);
     REQUIRE(state->http_routes.find("/stats.json") == nullptr);
     REQUIRE_EQ(stats_log_interval().count(), 0L);
-    test_env::unset("MCP_STATS");
-    test_env::set("MCP_STATS_LOG_MINUTES", "5");
+    asio_full_mcp::testing::unset_env("MCP_STATS");
+    asio_full_mcp::testing::set_env("MCP_STATS_LOG_MINUTES", "5");
     REQUIRE_EQ(stats_log_interval().count(), 5L);
-    test_env::unset("MCP_STATS_LOG_MINUTES");
+    asio_full_mcp::testing::unset_env("MCP_STATS_LOG_MINUTES");
     REQUIRE_EQ(stats_log_interval().count(), 60L);
 }

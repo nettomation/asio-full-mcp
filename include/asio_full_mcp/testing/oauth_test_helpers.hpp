@@ -26,7 +26,7 @@
 // authorization-code sign-in. Public API only.
 // ============================================================================
 
-namespace oauth_test {
+namespace asio_full_mcp::testing::oauth {
 
 namespace detail {
 
@@ -100,15 +100,23 @@ inline std::string form_field(std::string_view body, std::string_view key) {
 // All sign-in POSTs of the test run come from 127.0.0.1; the default limit
 // (5 per 15 minutes) would make later tests fail. Set before main(), so
 // before sign_in_limiter() reads it; an explicit setting wins.
-inline const bool kRelaxedSignInLimit = (test_env::set("MCP_OAUTH_LOGIN_MAX_ATTEMPTS", "1000", false), true);
+inline const bool kRelaxedSignInLimit = (set_env("MCP_OAUTH_LOGIN_MAX_ATTEMPTS", "1000", false), true);
 // Same for new MCP sessions (default 30 per minute per client): the
 // integration tests open more than that from 127.0.0.1 within a minute.
-inline const bool kRelaxedSessionLimit = (test_env::set("MCP_INIT_MAX_PER_MINUTE", "1000", false), true);
+inline const bool kRelaxedSessionLimit = (set_env("MCP_INIT_MAX_PER_MINUTE", "1000", false), true);
 
 // Sets a test-only MCP_OAUTH_TOKEN_KEY for the lifetime of the object.
+// hex() is the key itself, e.g. for make_access_token() (access_tokens.hpp)
+// with an explicit key.
 struct TestKey {
-    explicit TestKey(char c = 'd') { test_env::set("MCP_OAUTH_TOKEN_KEY", std::string(64, c).c_str()); }
-    ~TestKey() { test_env::unset("MCP_OAUTH_TOKEN_KEY"); }
+    explicit TestKey(char c = 'd') : hex_(64, c) { set_env("MCP_OAUTH_TOKEN_KEY", hex_.c_str()); }
+    ~TestKey() { unset_env("MCP_OAUTH_TOKEN_KEY"); }
+    TestKey(const TestKey&) = delete;
+    TestKey& operator=(const TestKey&) = delete;
+    const std::string& hex() const { return hex_; }
+
+private:
+    std::string hex_;
 };
 
 inline const std::string kRedirect = "http://127.0.0.1:9999/callback";
@@ -243,4 +251,4 @@ inline std::string code_from(const http::response<http::string_body>& res) {
     return q == std::string::npos ? "" : form_field(location.substr(q + 1), "code");
 }
 
-} // namespace oauth_test
+} // namespace asio_full_mcp::testing::oauth

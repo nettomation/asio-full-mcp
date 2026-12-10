@@ -39,7 +39,7 @@ json modern_call(const std::string& tool, json extra = json::object(), json caps
 // Whole JSON-RPC response.
 json dispatch(const McpServerState& state, const json& req, ToolContext::ProgressCallback progress = nullptr,
               ToolContext::ElicitCallback elicit = nullptr) {
-    return mcp_test::dispatch(state, req, {.progress = std::move(progress), .elicit = std::move(elicit)});
+    return asio_full_mcp::testing::dispatch(state, req, {.progress = std::move(progress), .elicit = std::move(elicit)});
 }
 
 json result_of(const McpServerState& state, const json& req) {
@@ -184,7 +184,7 @@ json dispatch_logged(const McpServerState& state, const json& req, const std::st
         logs.push_back(log_level_name(level) + ": " + data.get<std::string>());
         co_return;
     };
-    return mcp_test::dispatch(state, req, {.session_id = session, .log = std::move(log)});
+    return asio_full_mcp::testing::dispatch(state, req, {.session_id = session, .log = std::move(log)});
 }
 
 TEST_CASE("conformance plugin: logging tools log only at the level the client asked for") {
@@ -279,7 +279,7 @@ TEST_CASE("conformance plugin: test_sampling asks the suite's sampling question 
     // The session declared sampling at initialize (ToolContext::can_ask()).
     const std::string session = state->sessions.create_session("2025-11-25", json::object());
     state->sessions.record_initialize(session, "2025-11-25", json::object(), {{"sampling", json::object()}});
-    json r = mcp_test::dispatch(*state, req, {.session_id = session, .client_request = llm});
+    json r = asio_full_mcp::testing::dispatch(*state, req, {.session_id = session, .client_request = llm});
     const json expected = {{"messages", {{{"role", "user"}, {"content", {{"type", "text"}, {"text", "Test prompt for sampling"}}}}}},
                            {"maxTokens", 100}};
     REQUIRE_EQ(asked, expected);

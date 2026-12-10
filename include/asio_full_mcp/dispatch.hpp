@@ -14,7 +14,7 @@
 // this function; calling it directly runs a request exactly as a client's
 // would be run (argument validation against the tool's inputSchema, protocol
 // revision checks, JSON-RPC errors), without a socket. Used by plugin tests
-// (asio_full_mcp/testing/test_helpers.hpp: mcp_test::dispatch()) and by
+// (asio_full_mcp/testing/test_helpers.hpp: asio_full_mcp::testing::dispatch()) and by
 // applications that bring their own transport.
 //
 // The callbacks are what a transport passes for the request: progress

@@ -15,7 +15,7 @@
 // increasing values, on every transport. Without a token the tool still runs
 // and answers normally.
 
-using namespace oauth_test;
+using namespace asio_full_mcp::testing::oauth;
 
 namespace {
 
@@ -116,7 +116,7 @@ std::map<std::string, std::string> modern_headers(const json& body) {
 }
 
 std::shared_ptr<McpServerState> probe_server() {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     add_progress_tool(*state);
     return state;
 }

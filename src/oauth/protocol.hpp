@@ -75,11 +75,15 @@ inline std::optional<std::string> seal_claims(const json& claims) {
     return seal(claims.dump());
 }
 
-// The claims of `token` if it was sealed by this server, has type `typ` and
-// (when it has "exp") has not expired.
-inline std::optional<json> open_claims(const std::string& token, std::string_view typ, long long now) {
-    if (token.empty() || token.size() > 8192) return std::nullopt;
-    auto plain = open(token);
+// seal_claims() under an explicit key instead of MCP_OAUTH_TOKEN_KEY.
+inline std::optional<std::string> seal_claims_with(const Key& key, const json& claims) {
+    return seal_with(key, claims.dump());
+}
+
+// The claims in the opened plaintext `plain` if they have type `typ` and
+// (when they have "exp") have not expired.
+inline std::optional<json> checked_claims(const std::optional<std::string>& plain, std::string_view typ,
+                                          long long now) {
     if (!plain) return std::nullopt;
     json claims = json::parse(*plain, nullptr, false);
     if (!claims.is_object() || claims.value("typ", "") != typ) return std::nullopt;
@@ -87,6 +91,34 @@ inline std::optional<json> open_claims(const std::string& token, std::string_vie
         return std::nullopt;
     }
     return claims;
+}
+
+// The claims of `token` if it was sealed by this server, has type `typ` and
+// (when it has "exp") has not expired.
+inline std::optional<json> open_claims(const std::string& token, std::string_view typ, long long now) {
+    if (token.empty() || token.size() > 8192) return std::nullopt;
+    return checked_claims(open(token), typ, now);
+}
+
+// open_claims() under an explicit key instead of MCP_OAUTH_TOKEN_KEY.
+inline std::optional<json> open_claims_with(const Key& key, const std::string& token, std::string_view typ,
+                                            long long now) {
+    if (token.empty() || token.size() > 8192) return std::nullopt;
+    return checked_claims(open_with(key, token), typ, now);
+}
+
+// The subject (claim "s", an object) of access-token claims.
+inline std::optional<json> access_token_subject_claim(const std::optional<json>& claims) {
+    if (!claims) return std::nullopt;
+    auto s = claims->find("s");
+    if (s == claims->end() || !s->is_object()) return std::nullopt;
+    return *s;
+}
+
+// The claims of an access token for `subject` as POST /token issues them
+// (issue_tokens below; the public testing helper make_access_token() too).
+inline json access_token_claims(const json& subject, const std::string& client_hash, long long expires_at) {
+    return {{"typ", "at"}, {"s", subject}, {"c", client_hash}, {"exp", expires_at}};
 }
 
 // ---------------------------------------------------------------------------
@@ -379,8 +411,7 @@ inline TokenResponse token_error(std::string error, std::string description,
 inline TokenResponse issue_tokens(const json& subject, const std::string& client_hash,
                                   const std::string& scope, long long now) {
     if (!subject.is_object()) return token_error("invalid_grant", "The grant carries no sign-in.");
-    auto access = seal_claims({{"typ", "at"}, {"s", subject}, {"c", client_hash},
-                               {"exp", now + kAccessTokenTtlSeconds}});
+    auto access = seal_claims(access_token_claims(subject, client_hash, now + kAccessTokenTtlSeconds));
     auto refresh = seal_claims({{"typ", "rt"}, {"s", subject}, {"c", client_hash},
                                 {"exp", now + kRefreshTokenTtlSeconds}});
     if (!access || !refresh) return token_error("server_error", "MCP_OAUTH_TOKEN_KEY is not configured.",
