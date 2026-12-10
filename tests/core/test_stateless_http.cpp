@@ -11,7 +11,7 @@
 // (http_request_metadata.hpp). The session-based flow of 2025-11-25 is
 // tested in test_integration_http.cpp and stays unchanged.
 
-using namespace oauth_test;
+using namespace asio_full_mcp::testing::oauth;
 
 namespace {
 
@@ -41,7 +41,7 @@ http::response<http::string_body> post(LoopbackServer& server, const json& body,
 } // namespace
 
 TEST_CASE("StatelessHTTP: tools/list and tools/call without initialize or session") {
-    LoopbackServer server(mcp_test::make_server());
+    LoopbackServer server(asio_full_mcp::testing::make_server());
 
     const json list = modern_request(1, "tools/list");
     auto res = post(server, list, modern_headers(list));
@@ -78,7 +78,7 @@ TEST_CASE("StatelessHTTP: tools/list and tools/call without initialize or sessio
 }
 
 TEST_CASE("StatelessHTTP: progress streams on the request's own SSE response") {
-    LoopbackServer server(mcp_test::make_server());
+    LoopbackServer server(asio_full_mcp::testing::make_server());
     json call = modern_request(5, "tools/call", {{"name", "slow_countdown"}, {"arguments", {{"steps", 1}}}});
     call["params"]["_meta"]["progressToken"] = "p1";
     auto res = post(server, call, modern_headers(call));
@@ -94,7 +94,7 @@ TEST_CASE("StatelessHTTP: progress streams on the request's own SSE response") {
 }
 
 TEST_CASE("StatelessHTTP: version, header and method errors") {
-    LoopbackServer server(mcp_test::make_server());
+    LoopbackServer server(asio_full_mcp::testing::make_server());
     const json list = modern_request(1, "tools/list");
     auto code_of = [](const http::response<http::string_body>& r) {
         json b = json::parse(r.body());
@@ -161,7 +161,7 @@ TEST_CASE("StatelessHTTP: version, header and method errors") {
 }
 
 TEST_CASE("StatelessHTTP: the legacy session flow is unchanged next to it") {
-    LoopbackServer server(mcp_test::make_server());
+    LoopbackServer server(asio_full_mcp::testing::make_server());
     auto init = server.post_mcp(kInitialize, "");
     REQUIRE_EQ(init.result(), http::status::ok);
     const std::string session = header(init, "Mcp-Session-Id");
@@ -209,7 +209,7 @@ TEST_CASE("StatelessHTTP: request metadata validation helpers") {
 // plain JSON response (no SSE, no session); the retry is a new, independent
 // POST carrying inputResponses + requestState.
 TEST_CASE("StatelessHTTP: a question is an InputRequiredResult, the retry completes the call") {
-    LoopbackServer server(mcp_test::make_server());
+    LoopbackServer server(asio_full_mcp::testing::make_server());
     json call = modern_request(1, "tools/call", {{"name", "greet_me"}, {"arguments", json::object()}});
     call["params"]["_meta"]["io.modelcontextprotocol/clientCapabilities"] = {{"elicitation", {{"form", json::object()}}}};
     auto res = post(server, call, modern_headers(call));

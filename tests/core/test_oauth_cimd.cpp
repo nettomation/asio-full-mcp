@@ -10,9 +10,9 @@
 // URL client_id. The fetcher and the sign-in provider are fakes: no network.
 
 using namespace mcp_oauth;
-using oauth_test::kRedirect;
-using oauth_test::kVerifier;
-using oauth_test::kChallenge;
+using asio_full_mcp::testing::oauth::kRedirect;
+using asio_full_mcp::testing::oauth::kVerifier;
+using asio_full_mcp::testing::oauth::kChallenge;
 
 namespace {
 
@@ -121,10 +121,10 @@ TEST_CASE("CIMD: advertised in the authorization server metadata") {
 }
 
 TEST_CASE("Integration/CIMD: sign in with a URL client_id, no registration") {
-    oauth_test::TestKey key('e');
+    asio_full_mcp::testing::oauth::TestKey key('e');
     FakeFetcher fetcher;
-    oauth_test::LoopbackServer server(oauth_test::make_state([](McpServerState& state) {
-        enable_oauth_server(state, oauth_test::fake_provider());
+    asio_full_mcp::testing::oauth::LoopbackServer server(asio_full_mcp::testing::oauth::make_state([](McpServerState& state) {
+        enable_oauth_server(state, asio_full_mcp::testing::oauth::fake_provider());
     }));
     const std::vector<std::pair<std::string, std::string>> params = {
         {"response_type", "code"}, {"client_id", kClientUrl}, {"redirect_uri", kRedirect}, {"state", "s"},
@@ -149,7 +149,7 @@ TEST_CASE("Integration/CIMD: sign in with a URL client_id, no registration") {
     signin.push_back({"pin", "1234"});
     auto redirected = server.post_form("/authorize", signin);
     REQUIRE_EQ(redirected.result(), http::status::found);
-    const std::string code = oauth_test::code_from(redirected);
+    const std::string code = asio_full_mcp::testing::oauth::code_from(redirected);
 
     // The code is bound to this client_id.
     auto exchange = [&](const std::string& client_id) {

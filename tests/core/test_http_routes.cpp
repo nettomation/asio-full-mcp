@@ -115,8 +115,8 @@ TEST_CASE("Integration/Routes: a plugin route is served; query string ignored") 
 }
 
 TEST_CASE("Integration/Routes: sign-in routes come with a plugin's OAuth provider") {
-    auto state = oauth_test::make_state([](McpServerState& s) {
-        mcp_oauth::enable_oauth_server(s, oauth_test::fake_provider());
+    auto state = asio_full_mcp::testing::oauth::make_state([](McpServerState& s) {
+        mcp_oauth::enable_oauth_server(s, asio_full_mcp::testing::oauth::fake_provider());
     });
     REQUIRE(state->http_routes.find("/authorize") != nullptr);
     REQUIRE(state->http_routes.find("/token") != nullptr);
@@ -130,7 +130,7 @@ TEST_CASE("Integration/Routes: sign-in routes come with a plugin's OAuth provide
 }
 
 TEST_CASE("Integration/Routes: /mcp with a query string reaches the MCP endpoint") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     RouteTestServer server(state);
     auto res = server.request(http::verb::post, "/mcp?client=x",
         R"({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}})");

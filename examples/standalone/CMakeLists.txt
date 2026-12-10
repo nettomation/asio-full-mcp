@@ -17,7 +17,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 #                  -DFETCHCONTENT_SOURCE_DIR_ASIO_FULL_MCP=<dir>
 option(STANDALONE_USE_FETCHCONTENT "Get asio-full-mcp with FetchContent instead of find_package" OFF)
 set(ASIO_FULL_MCP_GIT_REPOSITORY "https://github.com/nettomation/asio-full-mcp.git" CACHE STRING "asio-full-mcp repository (FetchContent)")
-set(ASIO_FULL_MCP_GIT_TAG "main" CACHE STRING "asio-full-mcp branch, tag or commit (FetchContent)")
+set(ASIO_FULL_MCP_GIT_TAG "v0.1.0" CACHE STRING "asio-full-mcp branch, tag or commit (FetchContent)")
 
 if(STANDALONE_USE_FETCHCONTENT)
     include(FetchContent)

@@ -213,7 +213,7 @@ TEST_CASE("Sampling: the callback maps the client's answer") {
 }
 
 TEST_CASE("Sampling/stdio: only a session that declared sampling gets sampling/createMessage") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     register_sample_tool(*state);
     auto run_call = [&](json capabilities) {
         const std::string session = state->sessions.create_session("2025-11-25", json::object());
@@ -249,7 +249,7 @@ TEST_CASE("Sampling/stdio: only a session that declared sampling gets sampling/c
 }
 
 TEST_CASE("Roots/stdio: roots/list goes only to a session that declared roots; bad answers cancel") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     register_roots_tool(*state);
     // `answer` = the client's reply to roots/list (nullopt: none expected).
     auto run_call = [&](json capabilities, std::optional<json> answer) {
@@ -315,7 +315,7 @@ TEST_CASE("Elicitation: stops waiting at shutdown") {
 namespace {
 
 struct Server {
-    std::shared_ptr<McpServerState> state = mcp_test::make_server();
+    std::shared_ptr<McpServerState> state = asio_full_mcp::testing::make_server();
     net::io_context ioc{1};
     tcp::acceptor acceptor{ioc, tcp::endpoint{net::ip::make_address("127.0.0.1"), 0}};
     std::thread thread;

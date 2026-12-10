@@ -16,14 +16,14 @@
 // ============================================================================
 // Test servers and requests for plugin tests (target asio_full_mcp::testing)
 //
-//   auto state = mcp_test::make_server();               // every linked plugin
-//   json r = mcp_test::dispatch(*state, {{"jsonrpc", "2.0"}, {"id", 1},
+//   auto state = asio_full_mcp::testing::make_server();  // every linked plugin
+//   json r = asio_full_mcp::testing::dispatch(*state, {{"jsonrpc", "2.0"}, {"id", 1},
 //       {"method", "tools/call"}, {"params", {{"name", "hello"}, {"arguments", {{"name", "x"}}}}}});
 //
 // Public API only, like the plugins themselves.
 // ============================================================================
 
-namespace mcp_test {
+namespace asio_full_mcp::testing {
 
 // A server built from the plugins linked into the test binary, as
 // run_server() builds it, except the plugins named in `disabled` (the names
@@ -64,4 +64,4 @@ inline json dispatch(const McpServerState& state, const json& request, DispatchO
     return out;
 }
 
-}  // namespace mcp_test
+}  // namespace asio_full_mcp::testing

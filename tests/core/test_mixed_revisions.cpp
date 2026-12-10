@@ -55,7 +55,7 @@ void add_mixed_log_tool(McpServerState& state) {
 }
 
 struct Server {
-    std::shared_ptr<McpServerState> state = mcp_test::make_server();
+    std::shared_ptr<McpServerState> state = asio_full_mcp::testing::make_server();
     net::io_context ioc{1};
     tcp::acceptor acceptor{ioc, tcp::endpoint{net::ip::make_address("127.0.0.1"), 0}};
     std::thread thread;
@@ -403,7 +403,7 @@ TEST_CASE("Mixed revisions/HTTP: log messages follow each revision's rule; no cr
 // ---------------------------------------------------------------------------
 
 TEST_CASE("Mixed revisions/message transports: a 2025 session and a 2026 connection side by side") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     add_mixed_log_tool(*state);
     net::io_context ioc;
 

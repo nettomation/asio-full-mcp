@@ -21,7 +21,7 @@
 #include <string>
 #include <vector>
 
-namespace testfw {
+namespace asio_full_mcp::testing {
 
 struct AssertionFailure {
     std::string message;
@@ -74,23 +74,23 @@ struct Registrar {
     }
 };
 
-} // namespace testfw
+} // namespace asio_full_mcp::testing
 
-#define TESTFW_CONCAT_INNER(a, b) a##b
-#define TESTFW_CONCAT(a, b) TESTFW_CONCAT_INNER(a, b)
+#define ASIO_FULL_MCP_TEST_CONCAT_INNER(a, b) a##b
+#define ASIO_FULL_MCP_TEST_CONCAT(a, b) ASIO_FULL_MCP_TEST_CONCAT_INNER(a, b)
 
 #define TEST_CASE(name) \
-    static void TESTFW_CONCAT(testfw_case_, __LINE__)(); \
-    static ::testfw::Registrar TESTFW_CONCAT(testfw_registrar_, __LINE__)( \
-        name, TESTFW_CONCAT(testfw_case_, __LINE__)); \
-    static void TESTFW_CONCAT(testfw_case_, __LINE__)()
+    static void ASIO_FULL_MCP_TEST_CONCAT(asio_full_mcp_test_case_, __LINE__)(); \
+    static ::asio_full_mcp::testing::Registrar ASIO_FULL_MCP_TEST_CONCAT(asio_full_mcp_test_registrar_, __LINE__)( \
+        name, ASIO_FULL_MCP_TEST_CONCAT(asio_full_mcp_test_case_, __LINE__)); \
+    static void ASIO_FULL_MCP_TEST_CONCAT(asio_full_mcp_test_case_, __LINE__)()
 
 #define REQUIRE(cond) \
     do { \
         if (!(cond)) { \
-            std::ostringstream testfw_oss; \
-            testfw_oss << "REQUIRE(" #cond ") failed at " << __FILE__ << ":" << __LINE__; \
-            throw ::testfw::AssertionFailure{testfw_oss.str()}; \
+            std::ostringstream asio_full_mcp_test_oss; \
+            asio_full_mcp_test_oss << "REQUIRE(" #cond ") failed at " << __FILE__ << ":" << __LINE__; \
+            throw ::asio_full_mcp::testing::AssertionFailure{asio_full_mcp_test_oss.str()}; \
         } \
     } while (0)
 
@@ -99,8 +99,8 @@ struct Registrar {
 #define REQUIRE_EQ(a, b) \
     do { \
         if (!((a) == (b))) { \
-            std::ostringstream testfw_oss; \
-            testfw_oss << "REQUIRE_EQ(" #a ", " #b ") failed at " << __FILE__ << ":" << __LINE__; \
-            throw ::testfw::AssertionFailure{testfw_oss.str()}; \
+            std::ostringstream asio_full_mcp_test_oss; \
+            asio_full_mcp_test_oss << "REQUIRE_EQ(" #a ", " #b ") failed at " << __FILE__ << ":" << __LINE__; \
+            throw ::asio_full_mcp::testing::AssertionFailure{asio_full_mcp_test_oss.str()}; \
         } \
     } while (0)

@@ -45,6 +45,8 @@ jobs:
         run: |
           env -i HOME="$HOME" PATH=/usr/bin:/bin ./build/mcp_server_tests
           env -i HOME="$HOME" PATH=/usr/bin:/bin ./build/mcp_conformance_tests
+      - name: README snippets are copied from examples/standalone
+        run: python3 .github/scripts/check_snippets.py README.md
       - name: stdio smoke test of the servers
         run: |
           python3 .github/scripts/stdio_smoke.py build/mcp_example_server multiply

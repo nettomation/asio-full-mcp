@@ -10,7 +10,7 @@
 // and the subject verify() returned reaches the tool handler. The provider
 // is a fake: no network.
 
-using namespace oauth_test;
+using namespace asio_full_mcp::testing::oauth;
 
 namespace {
 

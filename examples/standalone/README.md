@@ -28,10 +28,14 @@ asio_full_mcp_add_test(hello_tests PLUGINS hello_plugin SOURCES test_hello_plugi
 and `asio_full_mcp::testing`, which brings the test runner's `main()`. The
 headers are under `asio_full_mcp/testing/`: `test_framework.hpp`
 (`TEST_CASE`, `REQUIRE`, `REQUIRE_EQ`), `test_helpers.hpp`
-(`mcp_test::make_server()`, `mcp_test::dispatch()`: one JSON-RPC request
+(`asio_full_mcp::testing::make_server()`, `asio_full_mcp::testing::dispatch()`: one JSON-RPC request
 through the same dispatcher the transports use), `oauth_test_helpers.hpp`
-(a server on a loopback port with an HTTP client, a fake OAuth sign-in) and
-`test_env.hpp` (setting environment variables portably). Run
+(`asio_full_mcp::testing::oauth`: a server on a loopback port with an HTTP
+client, a fake OAuth sign-in, `TestKey`), `access_tokens.hpp`
+(`asio_full_mcp::testing::make_access_token()`: an access token for any
+subject, for plugins with their own sign-in; see the last test in
+`test_hello_plugin.cpp`) and `test_env.hpp` (setting environment variables
+portably). Run
 `./build/hello_tests`; it exits non-zero when a test fails.
 
 ## Configuring the server in code
@@ -77,7 +81,7 @@ cmake --build build -j$(nproc)
 ```
 
 This fetches the repository (`ASIO_FULL_MCP_GIT_REPOSITORY`, at
-`ASIO_FULL_MCP_GIT_TAG`, default `main`) and builds the library as part of
+`ASIO_FULL_MCP_GIT_TAG`, default the release tag `v0.1.0`) and builds the library as part of
 this project; add `-DFETCHCONTENT_SOURCE_DIR_ASIO_FULL_MCP=<checkout>` to
 use a local checkout instead. As a subproject asio-full-mcp builds only the
 library and the helpers: its own servers and tests

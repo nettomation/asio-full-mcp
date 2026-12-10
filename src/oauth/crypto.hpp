@@ -40,21 +40,26 @@ inline int hex_val(char c) {
     return -1;
 }
 
-// Reads and hex-decodes MCP_OAUTH_TOKEN_KEY into exactly kKeyBytes bytes.
-// Returns std::nullopt if the env var is missing or malformed.
-inline std::optional<std::array<unsigned char, kKeyBytes>> load_key() {
-    const char* env = std::getenv("MCP_OAUTH_TOKEN_KEY");
-    if (!env || std::string(env).size() != kKeyBytes * 2) {
-        return std::nullopt;
-    }
+// Hex-decodes a token key (64 hex digits) into exactly kKeyBytes bytes.
+// Returns std::nullopt if it is malformed.
+inline std::optional<std::array<unsigned char, kKeyBytes>> parse_key(std::string_view hex) {
+    if (hex.size() != kKeyBytes * 2) return std::nullopt;
     std::array<unsigned char, kKeyBytes> key{};
     for (size_t i = 0; i < kKeyBytes; ++i) {
-        int hi = hex_val(env[2 * i]);
-        int lo = hex_val(env[2 * i + 1]);
+        int hi = hex_val(hex[2 * i]);
+        int lo = hex_val(hex[2 * i + 1]);
         if (hi < 0 || lo < 0) return std::nullopt;
         key[i] = static_cast<unsigned char>((hi << 4) | lo);
     }
     return key;
+}
+
+// Reads and hex-decodes MCP_OAUTH_TOKEN_KEY into exactly kKeyBytes bytes.
+// Returns std::nullopt if the env var is missing or malformed.
+inline std::optional<std::array<unsigned char, kKeyBytes>> load_key() {
+    const char* env = std::getenv("MCP_OAUTH_TOKEN_KEY");
+    if (!env) return std::nullopt;
+    return parse_key(env);
 }
 
 // Encrypts `plaintext` with AES-256-GCM under `key_bytes` using a fresh

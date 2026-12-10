@@ -191,7 +191,7 @@ TEST_CASE("Subscriptions: the hub delivers only what a filter wants; legacy stre
 }
 
 TEST_CASE("Subscriptions: server/discover and initialize advertise listChanged and subscribe") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     net::io_context ioc;
     json discover, init;
     json discover_req = {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "server/discover"},
@@ -244,7 +244,7 @@ std::vector<json> drain(const std::shared_ptr<NotificationHub::Channel>& ch) {
 } // namespace
 
 TEST_CASE("Subscriptions/2025: resources/subscribe and unsubscribe keep the session's URIs") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     const std::string session = state->sessions.create_session("2025-11-25", json::object());
     const json sub_a = resource_request("resources/subscribe", {{"uri", "test://a"}});
     json r = dispatch_sync(*state, sub_a, session);
@@ -283,7 +283,7 @@ TEST_CASE("Subscriptions/2025: resources/subscribe and unsubscribe keep the sess
 }
 
 TEST_CASE("Subscriptions/2025: only the subscribed session's stream gets resources/updated") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     net::io_context ioc;
     const std::string s1 = state->sessions.create_session("2025-11-25", json::object());
     const std::string s2 = state->sessions.create_session("2025-11-25", json::object());
@@ -317,7 +317,7 @@ TEST_CASE("Subscriptions/2025: only the subscribed session's stream gets resourc
 // ---------------------------------------------------------------------------
 
 TEST_CASE("Subscriptions/stdio: ack first, only requested types, each tagged with its own subscription") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     const std::string session = state->sessions.create_session("2025-11-25", json::object());
     int phase = 0;
     auto sent = run_loop(*state, session, {
@@ -355,7 +355,7 @@ TEST_CASE("Subscriptions/stdio: ack first, only requested types, each tagged wit
 }
 
 TEST_CASE("Subscriptions/stdio: notifications/cancelled, errors, and the graceful end at shutdown") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     const std::string session = state->sessions.create_session("2025-11-25", json::object());
     int phase = 0;
     auto sent = run_loop(*state, session, {
@@ -403,7 +403,7 @@ TEST_CASE("Subscriptions/stdio: notifications/cancelled, errors, and the gracefu
 }
 
 TEST_CASE("Subscriptions/stdio 2025: resources/subscribe brings resources/updated on the connection") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     const std::string session = state->sessions.create_session("2025-11-25", json::object());
     bool published = false;
     auto sent = run_loop(*state, session, {
@@ -425,7 +425,7 @@ TEST_CASE("Subscriptions/stdio 2025: resources/subscribe brings resources/update
 }
 
 TEST_CASE("Subscriptions/stdio: a session that sent initialize still gets every list change, untagged") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     const std::string session = state->sessions.create_session("2025-11-25", json::object());
     bool published = false;
     auto sent = run_loop(*state, session, {
@@ -453,7 +453,7 @@ TEST_CASE("Subscriptions/stdio: a session that sent initialize still gets every 
 namespace {
 
 struct Server {
-    std::shared_ptr<McpServerState> state = mcp_test::make_server();
+    std::shared_ptr<McpServerState> state = asio_full_mcp::testing::make_server();
     net::io_context ioc{1};
     tcp::acceptor acceptor{ioc, tcp::endpoint{net::ip::make_address("127.0.0.1"), 0}};
     std::thread thread;

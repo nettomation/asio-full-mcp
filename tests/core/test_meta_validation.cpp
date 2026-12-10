@@ -18,7 +18,7 @@
 // Requests without any 2026-07-28 marker (no header, no _meta version) stay
 // session-era requests and are not checked for _meta.
 
-using namespace oauth_test;
+using namespace asio_full_mcp::testing::oauth;
 
 namespace {
 
@@ -277,7 +277,7 @@ TEST_CASE("required capabilities and _meta validation over the message transport
 // ---------------------------------------------------------------------------
 
 TEST_CASE("meta validation over HTTP: malformed 2026-07-28 _meta is 400 + -32602 with the request id") {
-    LoopbackServer server(mcp_test::make_server());
+    LoopbackServer server(asio_full_mcp::testing::make_server());
 
     // The suite's three cases: no _meta, _meta without protocolVersion,
     // _meta without clientCapabilities (all with the 2026-07-28 header).
@@ -325,7 +325,7 @@ TEST_CASE("meta validation over HTTP: malformed 2026-07-28 _meta is 400 + -32602
 }
 
 TEST_CASE("meta validation over HTTP: a session-era client without _meta is unaffected") {
-    LoopbackServer server(mcp_test::make_server());
+    LoopbackServer server(asio_full_mcp::testing::make_server());
     auto init = server.post_mcp(kInitialize, "");
     REQUIRE_EQ(init.result(), http::status::ok);
     const std::string session = header(init, "Mcp-Session-Id");
@@ -349,7 +349,7 @@ TEST_CASE("meta validation over HTTP: a session-era client without _meta is unaf
 
 #ifndef META_RED_RUN
 TEST_CASE("required capabilities over HTTP: 2026-07-28 gets 400 + -32021, sessions get 200 + -32021") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     auto runs = std::make_shared<int>(0);
     add_sampling_tool(*state, runs, true);
     add_throwing_tool(*state);

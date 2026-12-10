@@ -16,7 +16,7 @@
 namespace {
 
 struct WsTestServer {
-    std::shared_ptr<McpServerState> state = mcp_test::make_server();
+    std::shared_ptr<McpServerState> state = asio_full_mcp::testing::make_server();
     net::io_context ioc{1};
     tcp::acceptor acceptor{ioc, tcp::endpoint{net::ip::make_address("127.0.0.1"), 0}};
     std::thread thread;

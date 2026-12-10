@@ -1,0 +1,79 @@
+<!--
+Copyright 2026 Ocenasek Labs, s.r.o.
+SPDX-License-Identifier: Apache-2.0
+-->
+
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Before 1.0.0, a minor version (0.x) may change the API without
+compatibility shims.
+
+## [0.1.0] - unreleased
+
+First public release (the date is set when `v0.1.0` is tagged).
+
+### Added
+
+- **Protocol revisions side by side:** session-based MCP 2025-11-25 (also
+  negotiates 2025-06-18, 2025-03-26 and 2024-11-05) and the stateless
+  revision 2026-07-28 (no `initialize`, per-request `_meta` with protocol
+  version and client capabilities, `server/discover`,
+  `subscriptions/listen`), chosen per request on the same endpoint;
+  `MCP-Protocol-Version` header checks.
+- **Transports:** stdio, Streamable HTTP (HTTP or HTTPS with `--cert`/`--key`,
+  Server-Sent Events, sessionless requests for 2026-07-28) and WebSocket
+  (`ws://` / `wss://`), sharing one dispatcher; graceful shutdown on
+  SIGINT/SIGTERM.
+- **Server features:** tools (JSON Schema argument validation, annotations,
+  required client capabilities), resources and `{var}` URI templates,
+  prompts, `completion/complete`, progress notifications, logging to the
+  client (`logging/setLevel` for 2025-11-25, `_meta` log level for
+  2026-07-28), `list_changed` notifications and resource subscriptions
+  (`resources/subscribe` for 2025-11-25, `subscriptions/listen` for
+  2026-07-28, ended with `notifications/cancelled`), server identity
+  (`serverInfo` with title, website and icons), plugin HTTP pages,
+  local-only usage statistics (`/stats`).
+- **Questions to the client:** one API (`ctx.elicit()`, `ctx.sample()`,
+  `ctx.list_roots()`, `ctx.ask()`) that sends elicitation, sampling and
+  roots requests mid-call to 2025-11-25 sessions and answers 2026-07-28
+  requests with multi round-trip `InputRequiredResult`s (sealed, bound
+  `requestState`).
+- **OAuth 2.1:** authorization server in the core for a plugin's own
+  sign-in (`enable_oauth_server()` with an `OAuthProvider`: metadata
+  (RFC 8414), dynamic client registration (RFC 7591), Client ID Metadata
+  Documents (URL `client_id`s, SSRF-safe fetch), PKCE S256, one-time codes,
+  refresh tokens, optional demo sign-in), stateless sealed tokens
+  (AES-256-GCM, `MCP_OAUTH_TOKEN_KEY`); resource-server checks on `/mcp`
+  and WebSocket upgrades with protected resource metadata (RFC 9728) and
+  `WWW-Authenticate` challenges, also usable with an external token check
+  (`enable_mcp_auth()`).
+- **Security:** Host/Origin allowlist against DNS rebinding (on by default,
+  `MCP_ALLOWED_HOSTS`), rate limits for new sessions, sessionless requests,
+  client registrations and sign-ins (per client and global), session cap,
+  trusted local proxy support (`MCP_TRUST_PROXY`).
+- **Plugins:** self-registering plugins (`REGISTER_MCP_PLUGIN`, disable by
+  name with `MCP_DISABLED_PLUGINS`), the application's own `main()` with
+  `run_server()` / `ServerOptions`, and the CMake helpers
+  `asio_full_mcp_add_plugin()`, `asio_full_mcp_add_server()` and
+  `asio_full_mcp_add_test()`.
+- **Package:** installable CMake package `asio-full-mcp`
+  (`find_package(asio-full-mcp 0.1)`, targets `asio_full_mcp::core` and
+  `asio_full_mcp::testing`) or `FetchContent`; generated
+  `asio_full_mcp/version.hpp`. Template project in `examples/standalone`.
+- **Testing support (`asio_full_mcp::testing`):** a small test framework
+  with its own `main()`, `make_server()` / `dispatch()`, a loopback HTTP
+  server with a fake OAuth sign-in (`asio_full_mcp::testing::oauth`),
+  `make_access_token()` / `access_token_subject()` for plugins with their
+  own sign-in, and portable `set_env()` / `unset_env()`.
+- **Conformance:** the official MCP conformance suite runs in CI against
+  `mcp_conformance_server`: 30/30 scenarios for 2025-11-25 (suite 0.1.16)
+  and 37/37 for 2026-07-28 (0.2.0-alpha.12; the tasks extension is not
+  implemented).
+- **Platforms:** CI on Linux (GCC, plus AddressSanitizer and
+  UndefinedBehaviorSanitizer), macOS (Apple Clang) and Windows (MSVC).
+
+[0.1.0]: https://github.com/nettomation/asio-full-mcp/releases/tag/v0.1.0

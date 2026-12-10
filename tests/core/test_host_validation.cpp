@@ -15,7 +15,7 @@
 namespace {
 
 using namespace host_validation;
-using oauth_test::LoopbackServer;
+using asio_full_mcp::testing::oauth::LoopbackServer;
 using Headers = std::map<std::string, std::string>;
 
 http::request<http::string_body> request_with(const Headers& headers) {
@@ -239,7 +239,7 @@ TEST_CASE("HostValidation: rejected values are logged once each, bounded, and sa
 // ---------------------------------------------------------------------------
 
 TEST_CASE("HostValidation/HTTP: loopback Host and Origin are served, a foreign Host gets 403") {
-    LoopbackServer server(mcp_test::make_server());
+    LoopbackServer server(asio_full_mcp::testing::make_server());
     REQUIRE(post_initialize(server, {}).result() == http::status::ok);  // Host: 127.0.0.1, no Origin
     REQUIRE(post_initialize(server, {{"Host", "localhost:1234"}}).result() == http::status::ok);
     REQUIRE(post_initialize(server, {{"Host", "[::1]:80"}, {"Origin", "http://localhost:5173"}}).result() ==
@@ -261,7 +261,7 @@ TEST_CASE("HostValidation/HTTP: loopback Host and Origin are served, a foreign H
 }
 
 TEST_CASE("HostValidation/HTTP: a missing Host header gets 400") {
-    LoopbackServer server(mcp_test::make_server());
+    LoopbackServer server(asio_full_mcp::testing::make_server());
     const auto port = server.acceptor.local_endpoint().port();
     REQUIRE_EQ(raw_status(port, "GET /no-such-page HTTP/1.1\r\nConnection: close\r\n\r\n"),
                std::string("HTTP/1.1 400 Bad Request"));
@@ -270,7 +270,7 @@ TEST_CASE("HostValidation/HTTP: a missing Host header gets 400") {
 }
 
 TEST_CASE("HostValidation/HTTP: a foreign or null Origin gets 403") {
-    LoopbackServer server(mcp_test::make_server());
+    LoopbackServer server(asio_full_mcp::testing::make_server());
     for (const char* origin : {"http://evil.example", "null", "http://localhost/x"}) {
         const auto res = post_initialize(server, {{"Origin", origin}});
         REQUIRE(res.result() == http::status::forbidden);
@@ -281,7 +281,7 @@ TEST_CASE("HostValidation/HTTP: a foreign or null Origin gets 403") {
 }
 
 TEST_CASE("HostValidation/HTTP: WebSocket upgrades are checked too") {
-    LoopbackServer server(mcp_test::make_server());
+    LoopbackServer server(asio_full_mcp::testing::make_server());
     const auto foreign = server.request(http::verb::get, "/mcp", "", "", with(kUpgrade, {{"Origin", "http://evil.example"}}));
     REQUIRE(foreign.result() == http::status::forbidden);
     const auto foreign_host = server.request(http::verb::get, "/mcp", "", "", with(kUpgrade, {{"Host", "evil.example"}}));
@@ -305,14 +305,14 @@ TEST_CASE("HostValidation/HTTP: checked before OAuth, so foreign hosts never see
 }
 
 TEST_CASE("HostValidation/HTTP: configured hosts are served; switched off, everything is as before") {
-    auto state = mcp_test::make_server();
+    auto state = asio_full_mcp::testing::make_server();
     state->host_validation.allowed_hosts = {"mcp.example.test"};
     LoopbackServer server(state);
     REQUIRE(post_initialize(server, {{"Host", "MCP.example.test:8443"}, {"Origin", "https://mcp.example.test"}})
                 .result() == http::status::ok);
     REQUIRE(post_initialize(server, {{"Host", "other.example.test"}}).result() == http::status::forbidden);
 
-    auto open = mcp_test::make_server();
+    auto open = asio_full_mcp::testing::make_server();
     open->host_validation.enabled = false;
     LoopbackServer off(open);
     REQUIRE(post_initialize(off, {{"Host", "evil.example"}, {"Origin", "null"}}).result() == http::status::ok);

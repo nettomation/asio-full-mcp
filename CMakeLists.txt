@@ -296,11 +296,18 @@ endif()
 # main() (tests/support/test_main.cpp, so a test binary needs no main of its
 # own), test servers and dispatch (test_helpers.hpp), loopback HTTP server
 # and fake OAuth sign-in (oauth_test_helpers.hpp) and portable setenv
-# (test_env.hpp). Uses the public API only (checked by the public header
-# check below); the core tests add the internal headers themselves.
+# (test_env.hpp) and sealed access tokens for any subject
+# (access_tokens.hpp). Its headers use the public API only (checked by the
+# public header check below); access_tokens.cpp is compiled against the
+# core's internal token code (src/oauth/), which is not installed. The core
+# tests add the internal headers themselves.
 # In this tree it links mcp_deps, since the tests link the mcp_core objects;
 # installed, it links asio_full_mcp::core.
-add_library(asio_full_mcp_testing STATIC tests/support/test_main.cpp)
+add_library(asio_full_mcp_testing STATIC
+    tests/support/test_main.cpp
+    tests/support/access_tokens.cpp
+)
+target_include_directories(asio_full_mcp_testing PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 add_library(asio_full_mcp::testing ALIAS asio_full_mcp_testing)
 set_target_properties(asio_full_mcp_testing PROPERTIES EXPORT_NAME testing)
 target_link_libraries(asio_full_mcp_testing PUBLIC
@@ -403,6 +410,7 @@ add_executable(mcp_server_tests
     tests/core/test_host_validation.cpp
     tests/core/test_progress.cpp
     tests/core/test_logging.cpp
+    tests/core/test_access_tokens.cpp
 )
 target_link_libraries(mcp_server_tests PRIVATE
     asio_full_mcp::testing mcp_internal_deps mcp_core mcp_example_plugins)

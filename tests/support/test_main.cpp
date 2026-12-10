@@ -7,6 +7,6 @@
 // and exits with a non-zero status if any assertion failed, so this binary
 // integrates cleanly with CI / `ctest` / `make test`-style invocations.
 int main() {
-    int failures = testfw::TestRegistry::instance().run_all();
+    int failures = asio_full_mcp::testing::TestRegistry::instance().run_all();
     return failures == 0 ? 0 : 1;
 }
