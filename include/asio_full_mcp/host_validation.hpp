@@ -7,7 +7,7 @@
 #include <vector>
 
 // ============================================================================
-// DNS-rebinding protection of the HTTP transport (README "Security")
+// DNS-rebinding protection of the HTTP transport (docs/security.md)
 //
 // A web page can make a browser send requests to a server on the user's own
 // machine or network (DNS rebinding: the attacker's host name resolves to

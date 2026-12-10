@@ -12,7 +12,7 @@
 // test://static-text, test_simple_prompt, ... Names, arguments and texts
 // follow the suite's scenario descriptions and its reference
 // "everything server". Built only into mcp_conformance_server (never into
-// another binary, never installed); see ../README.md and the CI
+// another binary, never installed); see docs/testing.md and the CI
 // conformance job.
 //
 // Fixtures for features the core does not have yet would be listed in

@@ -28,7 +28,7 @@
 //   return asio_full_mcp::run_server(options);
 //
 // Everything else (limits, OAuth, WebSocket on/off, stats, ...) is read from
-// environment variables where it is used (README "Configuration").
+// environment variables where it is used (docs/configuration.md).
 // ============================================================================
 
 namespace asio_full_mcp {

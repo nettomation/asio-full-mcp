@@ -12,6 +12,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 Before 1.0.0, a minor version (0.x) may change the API without
 compatibility shims.
 
+## [Unreleased]
+
+### Changed
+
+- **Documentation split into docs/:** the README is a short front page
+  (quick start, minimal library example, what is supported); building,
+  configuration, extending, protocol notes, security, architecture and
+  testing moved unchanged into one file each under `docs/`.
+
 ## [0.1.0] - unreleased
 
 First public release (the date is set when `v0.1.0` is tagged).

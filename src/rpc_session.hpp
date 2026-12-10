@@ -24,7 +24,7 @@
 // progress_token_of(), make_progress_callback(), make_log_callback(), make_elicit_callback(), make_client_request_callback(),
 // session_can_elicit(), session_can_request(),
 // sse_keepalive_interval(), is_benign_disconnect() and SessionScope from
-// here. Differences are listed in README "Transport differences": notably
+// here. Differences are listed in docs/protocol.md "Transport differences": notably
 // HTTP answers notifications with 202 without calling the dispatcher.
 // ============================================================================
 

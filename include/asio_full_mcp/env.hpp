@@ -9,7 +9,7 @@
 // Reading settings from the environment
 //
 // All tunables of the server and its plugins are environment variables
-// (see the table in README.md). These helpers parse them the same way
+// (see the table in docs/configuration.md). These helpers parse them the same way
 // everywhere: an unset, empty or invalid value means "use the default".
 // ============================================================================
 
