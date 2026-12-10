@@ -1,0 +1,15 @@
+# Copyright 2026 Ocenasek Labs, s.r.o.
+# SPDX-License-Identifier: Apache-2.0
+
+# Expected failures of mcp_conformance_server in the official MCP conformance
+# suite, 2025-11-25 scenarios:
+#
+#   npx -y @modelcontextprotocol/conformance@0.1.16 server --url <url> \
+#     --suite active --spec-version 2025-11-25 \
+#     --expected-failures examples/conformance_server/expected-failures-2025-11-25.yml
+#
+# The run fails (exit code 1) on any failure NOT listed here (a regression)
+# AND on any entry that passes now (stale: delete it in the same PR that
+# makes it pass). A scenario with a WARNING counts as failing here.
+# 0.1.16 only takes whole scenario names. Current score: 30/30.
+server: []

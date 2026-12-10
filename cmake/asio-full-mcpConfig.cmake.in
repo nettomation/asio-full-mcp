@@ -1,0 +1,36 @@
+# Copyright 2026 Ocenasek Labs, s.r.o.
+# SPDX-License-Identifier: Apache-2.0
+
+# asio-full-mcp CMake package.
+#
+#   find_package(asio-full-mcp 0.1 CONFIG REQUIRED)
+#   asio_full_mcp_add_plugin(my_plugin SOURCES my_plugin.cpp)
+#   asio_full_mcp_add_server(my_server PLUGINS my_plugin SOURCES main.cpp)
+#   asio_full_mcp_add_test(my_tests PLUGINS my_plugin SOURCES test_my_plugin.cpp)
+#
+# Targets: asio_full_mcp::core (the library) and asio_full_mcp::testing (test
+# framework with the test runner's main(), test helpers; links the core).
+#
+# The helpers (AsioFullMcpHelpers.cmake) build plugins as OBJECT libraries:
+# REGISTER_MCP_PLUGIN runs from a static initializer, which the linker drops
+# when the plugin sits in a static archive. Plain
+# target_link_libraries(<exe> PRIVATE asio_full_mcp::core) works too, with
+# the plugin sources compiled into the executable itself or registered with
+# asio_full_mcp::add_plugin().
+
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+
+find_dependency(Threads)
+find_dependency(OpenSSL)
+# The exact versions the library was built with: its compiled code inlines
+# Boost.Asio/Beast and nlohmann/json templates. With the default build these
+# were installed into the same prefix as this package.
+find_dependency(Boost @ASIO_FULL_MCP_BOOST_VERSION@ EXACT CONFIG @ASIO_FULL_MCP_BOOST_FIND_COMPONENTS@)
+find_dependency(nlohmann_json @ASIO_FULL_MCP_JSON_VERSION@ EXACT CONFIG)
+
+include("${CMAKE_CURRENT_LIST_DIR}/asio-full-mcpTargets.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/AsioFullMcpHelpers.cmake")
+
+check_required_components(asio-full-mcp)
