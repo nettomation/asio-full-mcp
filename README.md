@@ -1,6 +1,11 @@
 # asio-full-mcp: an extendable MCP server library in C++20
 
 [![CI](https://github.com/nettomation/asio-full-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/nettomation/asio-full-mcp/actions/workflows/ci.yml)
+[![macOS + Windows](https://github.com/nettomation/asio-full-mcp/actions/workflows/portability.yml/badge.svg)](https://github.com/nettomation/asio-full-mcp/actions/workflows/portability.yml)
+[![Release](https://img.shields.io/github/v/release/nettomation/asio-full-mcp)](https://github.com/nettomation/asio-full-mcp/releases)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+![C++20](https://img.shields.io/badge/C%2B%2B-20-blue)
+[![MCP 2025-11-25 + 2026-07-28](https://img.shields.io/badge/MCP-2025--11--25%20%7C%202026--07--28-purple)](https://modelcontextprotocol.io/specification)
 
 A general-purpose, fully asynchronous C++20 implementation of a
 [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server, built
