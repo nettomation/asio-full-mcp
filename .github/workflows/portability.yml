@@ -1,0 +1,152 @@
+# Copyright 2026 Ocenasek Labs, s.r.o.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Portability (macOS + Windows)
+
+# Non-blocking macOS and Windows builds. Hosted macOS runners cost ~10x and
+# Windows ~1.7x Linux minutes on a private repository, so this runs only
+# manually (Actions tab -> Run workflow) and on pull requests that change
+# this file itself. A manual run can build one platform only (`platforms`
+# input), e.g. `gh workflow run portability.yml --ref <branch> -f
+# platforms=windows`. Measured per run: macOS ~7 min, Windows ~27-36 min
+# (no build cache; MSVC compiles Boost.Beast/Asio slowly).
+# Each job is continue-on-error (non-blocking until the repository goes
+# public, plan issue #1 step 4).
+
+on:
+  workflow_dispatch:
+    inputs:
+      platforms:
+        description: 'Platforms to build (one platform only saves the minutes of the other)'
+        type: choice
+        default: all
+        options: [all, windows, macos]
+  pull_request:
+    paths:
+      - '.github/workflows/portability.yml'
+
+concurrency:
+  group: portability-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: ${{ startsWith(matrix.os, 'windows') && 'Windows (MSVC, preinstalled OpenSSL)' || 'macOS (AppleClang, Homebrew OpenSSL)' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        # The `platforms` input of a manual run picks the jobs; pull requests
+        # (no inputs) build both. A plain list, because matrix `include`
+        # entries would add an excluded platform back.
+        os: ${{ fromJSON(inputs.platforms == 'windows' && '["windows-latest"]' || (inputs.platforms == 'macos' && '["macos-latest"]' || '["macos-latest", "windows-latest"]')) }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      # Windows: Ninja inside the MSVC developer environment (CMake's
+      # default Visual Studio generator found no C++ compiler on this
+      # image). MSVC-specific compiler options (/bigobj, ...) live in
+      # CMakeLists.txt.
+      GENERATOR_ARGS: ${{ startsWith(matrix.os, 'windows') && '-G Ninja -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl' || '' }}
+      # Keep going after a compile error (Make -k, Ninja -k 0), so one run
+      # lists every error of the whole build.
+      BUILD_ARGS: ${{ startsWith(matrix.os, 'windows') && '--parallel 4 -- -k 0' || '-j3 -- -k' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: OpenSSL (macOS, Homebrew)
+        if: runner.os == 'macOS'
+        run: |
+          set -euo pipefail
+          brew list --versions openssl@3 || brew install openssl@3
+          echo "OPENSSL_ROOT_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
+          clang++ --version | head -1
+          cmake --version | head -1
+
+      - name: MSVC developer environment (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          & $vswhere -all -products * -format text -property displayName
+          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (-not $vs) { throw "No Visual Studio installation with the MSVC x64 tools" }
+          Write-Host "Using $vs"
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" >nul && set" | ForEach-Object {
+            if ($_ -match '^([^=]+)=(.*)$') { "$($matches[1])=$($matches[2])" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+          }
+
+      - name: OpenSSL (Windows, preinstalled; vcpkg fallback)
+        if: runner.os == 'Windows'
+        run: |
+          set -euo pipefail
+          root="C:/Program Files/OpenSSL"
+          if [ -f "$root/include/openssl/ssl.h" ] && { ls "$root"/lib/VC/x64/MD/libssl.lib "$root"/lib/libssl.lib 2>/dev/null || true; } | grep -q .; then
+            echo "Using the preinstalled OpenSSL in $root"
+          else
+            echo "No usable preinstalled OpenSSL, installing it with vcpkg"
+            ls -R "$root" 2>/dev/null | head -40 || true
+            "$VCPKG_INSTALLATION_ROOT/vcpkg" install openssl:x64-windows
+            root="$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows"
+          fi
+          echo "OPENSSL_ROOT_DIR=$root" >> "$GITHUB_ENV"
+          # The test binaries load libssl/libcrypto DLLs at start-up.
+          cygpath -w "$root/bin" >> "$GITHUB_PATH"
+          cmake --version | head -1
+          ninja --version
+          cl 2>&1 | head -1 || true
+
+      - name: Configure
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          $GENERATOR_ARGS
+          "-DOPENSSL_ROOT_DIR=$OPENSSL_ROOT_DIR"
+
+      # Everything in one keep-going build, so one run shows every compile
+      # error of every target (separate per-target steps stopped at the
+      # first failing core object). The test steps below run whichever test
+      # binaries got built.
+      - name: Build all targets (library, header check, servers, tests)
+        run: cmake --build build $BUILD_ARGS
+
+      # Look the binary up (.exe on Windows; a multi-config generator would
+      # add a per-configuration subdirectory).
+      - name: Run mcp_server_tests
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          bin=$(find build -type f \( -name 'mcp_server_tests' -o -name 'mcp_server_tests.exe' \) | head -1)
+          if [ -z "$bin" ]; then echo "::error::not built"; exit 1; fi
+          "$bin"
+      - name: Run mcp_conformance_tests
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: |
+          bin=$(find build -type f \( -name 'mcp_conformance_tests' -o -name 'mcp_conformance_tests.exe' \) | head -1)
+          if [ -z "$bin" ]; then echo "::error::not built"; exit 1; fi
+          "$bin"
+
+      # The servers over stdio, request by request like an interactive
+      # client (stdin stays open until the last answer): on Windows this is
+      # the only run of the _WIN32 stdio transport.
+      - name: stdio smoke test of the servers
+        if: ${{ !cancelled() }}
+        run: |
+          py=$(command -v python || command -v python3)
+          smoke() {
+            bin=$(find build -type f \( -name "$1" -o -name "$1.exe" \) | head -1)
+            if [ -z "$bin" ]; then echo "::error::$1 not built"; return 1; fi
+            "$py" .github/scripts/stdio_smoke.py "$bin" "${@:2}"
+          }
+          status=0
+          smoke mcp_example_server multiply || status=1
+          smoke mcp_conformance_server test_simple_text mcp-conformance-server || status=1
+          exit $status

@@ -1,0 +1,33 @@
+# Copyright 2026 Ocenasek Labs, s.r.o.
+# SPDX-License-Identifier: Apache-2.0
+
+# Expected failures of mcp_conformance_server in the official MCP conformance
+# suite, frozen 2026-07-28 requirement set:
+#
+#   npx -y @modelcontextprotocol/conformance@0.2.0-alpha.12 server --url <url> \
+#     --requirements 2026-07-28 \
+#     --expected-failures examples/conformance_server/expected-failures-2026-07-28.yml
+#
+# The run fails (exit code 1) on any failure NOT listed here (a regression)
+# AND on any entry that passes now (stale: delete it in the same PR that
+# makes it pass). A WARNING counts as failing here. Entries are whole
+# scenarios or '<scenario>:<check-id>' (no space after the colon).
+# Current score: 37/37 scored scenarios (the tasks extension and the
+# pending scenarios are run but not scored).
+server:
+  # Pending in the suite (not scored): SEP-2243 Mcp-Param-* header
+  # validation and a tool with x-mcp-header parameters (low
+  # priority).
+  - http-custom-header-server-validation
+
+  # Tasks extension (io.modelcontextprotocol/tasks): not scored and not
+  # planned.
+  - tasks-capability-negotiation
+  - tasks-dispatch-and-envelope
+  - tasks-lifecycle
+  - tasks-mrtr-composition
+  - tasks-mrtr-input
+  - tasks-request-headers
+  - tasks-request-state-removal
+  - tasks-required-task-error
+  - tasks-wire-fields

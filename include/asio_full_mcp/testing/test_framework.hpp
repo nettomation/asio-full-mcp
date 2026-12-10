@@ -1,0 +1,106 @@
+// Copyright 2026 Ocenasek Labs, s.r.o.
+// SPDX-License-Identifier: Apache-2.0
+
+#pragma once
+
+// ============================================================================
+// Minimal header-only test framework.
+//
+// No external dependencies (no Catch2/GoogleTest fetch needed) - just a
+// REQUIRE()/CHECK() macro pair and a self-registering TEST_CASE macro,
+// similar in spirit to Catch2 but intentionally tiny. Each TEST_CASE
+// registers itself with a global TestRegistry at static-init time; the
+// test binary's main() (see test_main.cpp) runs every registered case and
+// reports a pass/fail summary, exiting non-zero if anything failed.
+// ============================================================================
+
+#include <exception>
+#include <functional>
+#include <iostream>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace testfw {
+
+struct AssertionFailure {
+    std::string message;
+};
+
+class TestRegistry {
+public:
+    using TestFn = std::function<void()>;
+
+    static TestRegistry& instance() {
+        static TestRegistry registry;
+        return registry;
+    }
+
+    void add(std::string name, TestFn fn) {
+        tests_.emplace_back(std::move(name), std::move(fn));
+    }
+
+    // Runs every registered test case, printing a PASS/FAIL line for each.
+    // Returns the number of failed test cases.
+    int run_all() const {
+        int failures = 0;
+        for (const auto& [name, fn] : tests_) {
+            try {
+                fn();
+                std::cout << "[PASS] " << name << "\n";
+            } catch (const AssertionFailure& af) {
+                std::cout << "[FAIL] " << name << " - " << af.message << "\n";
+                ++failures;
+            } catch (const std::exception& e) {
+                std::cout << "[FAIL] " << name << " - unexpected exception: " << e.what() << "\n";
+                ++failures;
+            } catch (...) {
+                std::cout << "[FAIL] " << name << " - unknown exception\n";
+                ++failures;
+            }
+        }
+        std::cout << "\n" << (tests_.size() - failures) << "/" << tests_.size()
+                  << " test case(s) passed.\n";
+        return failures;
+    }
+
+private:
+    std::vector<std::pair<std::string, TestFn>> tests_;
+};
+
+struct Registrar {
+    Registrar(const char* name, TestRegistry::TestFn fn) {
+        TestRegistry::instance().add(name, std::move(fn));
+    }
+};
+
+} // namespace testfw
+
+#define TESTFW_CONCAT_INNER(a, b) a##b
+#define TESTFW_CONCAT(a, b) TESTFW_CONCAT_INNER(a, b)
+
+#define TEST_CASE(name) \
+    static void TESTFW_CONCAT(testfw_case_, __LINE__)(); \
+    static ::testfw::Registrar TESTFW_CONCAT(testfw_registrar_, __LINE__)( \
+        name, TESTFW_CONCAT(testfw_case_, __LINE__)); \
+    static void TESTFW_CONCAT(testfw_case_, __LINE__)()
+
+#define REQUIRE(cond) \
+    do { \
+        if (!(cond)) { \
+            std::ostringstream testfw_oss; \
+            testfw_oss << "REQUIRE(" #cond ") failed at " << __FILE__ << ":" << __LINE__; \
+            throw ::testfw::AssertionFailure{testfw_oss.str()}; \
+        } \
+    } while (0)
+
+#define REQUIRE_FALSE(cond) REQUIRE(!(cond))
+
+#define REQUIRE_EQ(a, b) \
+    do { \
+        if (!((a) == (b))) { \
+            std::ostringstream testfw_oss; \
+            testfw_oss << "REQUIRE_EQ(" #a ", " #b ") failed at " << __FILE__ << ":" << __LINE__; \
+            throw ::testfw::AssertionFailure{testfw_oss.str()}; \
+        } \
+    } while (0)

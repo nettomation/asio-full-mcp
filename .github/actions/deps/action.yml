@@ -1,0 +1,36 @@
+# Copyright 2026 Ocenasek Labs, s.r.o.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Dependencies
+description: OpenSSL headers, GCC 14, plus the Boost and nlohmann/json sources (cached), unpacked into DEPS_DIR.
+runs:
+  using: composite
+  steps:
+    - name: OpenSSL headers and GCC 14
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! dpkg -s libssl-dev g++-14 >/dev/null 2>&1; then
+          sudo apt-get update
+          sudo apt-get install -y libssl-dev g++-14
+        fi
+        # One pinned compiler major version for all Linux jobs.
+        echo "CC=gcc-14" >> "$GITHUB_ENV"
+        echo "CXX=g++-14" >> "$GITHUB_ENV"
+        g++-14 --version | head -1
+    - name: Cache dependency sources
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ env.DEPS_DIR }}
+        key: deps-boost-${{ env.BOOST_VERSION }}-json-${{ env.JSON_VERSION }}
+    - name: Download dependency sources
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "$DEPS_DIR/boost-src" "$DEPS_DIR/nlohmann_json-src"
+        curl -fsSL "https://github.com/boostorg/boost/releases/download/boost-$BOOST_VERSION/boost-$BOOST_VERSION-cmake.tar.xz" \
+          | tar -xJ --strip-components=1 -C "$DEPS_DIR/boost-src"
+        curl -fsSL "https://github.com/nlohmann/json/releases/download/v$JSON_VERSION/json.tar.xz" \
+          | tar -xJ --strip-components=1 -C "$DEPS_DIR/nlohmann_json-src"

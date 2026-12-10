@@ -1,0 +1,19 @@
+# Secrets and local config — never commit
+.env
+*.orig
+certs/
+*-key.pem
+*.key
+
+# Runtime output
+*.log
+
+# Build output
+build/
+cmake-build-*/
+compile_commands.json
+.cache/
+*.pem
+
+# Python bytecode
+__pycache__/

@@ -1,0 +1,167 @@
+# Copyright 2026 Ocenasek Labs, s.r.o.
+# SPDX-License-Identifier: Apache-2.0
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  pull_request:
+    paths-ignore: ['**.md']
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Must match ASIO_FULL_MCP_BOOST_VERSION / ASIO_FULL_MCP_JSON_VERSION in CMakeLists.txt.
+  BOOST_VERSION: 1.85.0
+  JSON_VERSION: 3.11.3
+  DEPS_DIR: ${{ github.workspace }}/../deps
+  # Use the cached dependency sources instead of downloading them at configure time.
+  DEPS_ARGS: >-
+    -DFETCHCONTENT_SOURCE_DIR_BOOST=${{ github.workspace }}/../deps/boost-src
+    -DFETCHCONTENT_SOURCE_DIR_NLOHMANN_JSON=${{ github.workspace }}/../deps/nlohmann_json-src
+
+jobs:
+  build-test:
+    name: Build + tests (GCC 14, RelWithDebInfo)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deps
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo $DEPS_ARGS
+      - name: Build (servers, tests, public header check)
+        run: cmake --build build -j$(nproc) 2>&1 | tee build.log
+      - name: No compiler warnings
+        run: '! grep -n "warning:" build.log'
+      - name: Tests
+        run: |
+          env -i HOME="$HOME" PATH=/usr/bin:/bin ./build/mcp_server_tests
+          env -i HOME="$HOME" PATH=/usr/bin:/bin ./build/mcp_conformance_tests
+      - name: stdio smoke test of the servers
+        run: |
+          python3 .github/scripts/stdio_smoke.py build/mcp_example_server multiply
+          python3 .github/scripts/stdio_smoke.py build/mcp_conformance_server test_simple_text mcp-conformance-server
+      # The conformance job runs this binary (debug info stripped: smaller
+      # artifact) instead of building the library a second time.
+      - name: Keep mcp_conformance_server for the conformance job
+        run: strip -o mcp_conformance_server build/mcp_conformance_server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mcp_conformance_server
+          path: mcp_conformance_server
+          retention-days: 3
+
+  sanitizers:
+    name: Tests (Debug, ASan + UBSan)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deps
+      - name: Configure
+        run: >-
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug $DEPS_ARGS
+          -DASIO_FULL_MCP_HEADER_CHECK=OFF -DASIO_FULL_MCP_BUILD_APPS=OFF
+          "-DCMAKE_CXX_FLAGS=-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=undefined"
+          "-DCMAKE_EXE_LINKER_FLAGS=-fsanitize=address,undefined"
+      - name: Build mcp_server_tests and mcp_conformance_tests
+        run: cmake --build build -j$(nproc) --target mcp_server_tests mcp_conformance_tests
+      - name: Tests
+        run: |
+          for tests in mcp_server_tests mcp_conformance_tests; do
+            env -i HOME="$HOME" PATH=/usr/bin:/bin \
+              ASAN_OPTIONS=detect_leaks=1:abort_on_error=1:strict_string_checks=1 \
+              UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
+              ./build/$tests
+          done
+
+  conformance:
+    # The official MCP conformance suite against mcp_conformance_server (the
+    # suite's fixture tools/resources/prompts, examples/conformance_server/),
+    # both pinned suite versions. Green while every failure is listed in
+    # examples/conformance_server/expected-failures-<revision>.yml; red on a
+    # new failure (regression) and on a listed entry that passes now (remove
+    # it in the PR that fixed it).
+    name: MCP conformance suite (2025-11-25 + 2026-07-28)
+    needs: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.12.1'
+      - uses: actions/download-artifact@v4
+        with:
+          name: mcp_conformance_server
+      - name: Run both suites with the expected-failures lists
+        run: |
+          chmod +x mcp_conformance_server
+          python3 .github/scripts/run_conformance.py ./mcp_conformance_server "$RUNNER_TEMP/conformance"
+      - name: Keep the suite results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-results
+          path: ${{ runner.temp }}/conformance
+          retention-days: 7
+
+  installed-package:
+    name: examples/standalone against the installed package
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deps
+      - name: Build and install the library
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release $DEPS_ARGS \
+            -DASIO_FULL_MCP_BUILD_APPS=OFF -DASIO_FULL_MCP_BUILD_TESTS=OFF -DASIO_FULL_MCP_HEADER_CHECK=OFF
+          cmake --build build -j$(nproc)
+          cmake --install build --prefix "$RUNNER_TEMP/prefix"
+      - name: The package contains no plugins (no demo or conformance plugin code)
+        run: '! find "$RUNNER_TEMP/prefix" -iname "*_plugin*" -o -iname "*conformance*" | grep .'
+      - name: The package contains asio_full_mcp::testing (library and headers)
+        run: |
+          find "$RUNNER_TEMP/prefix" -name "libasio_full_mcp_testing.a" | grep .
+          test -f "$RUNNER_TEMP/prefix/include/asio_full_mcp/testing/test_framework.hpp"
+          grep -q "asio_full_mcp::testing" "$RUNNER_TEMP"/prefix/lib*/cmake/asio-full-mcp/asio-full-mcpTargets.cmake
+      - name: Build examples/standalone (clean environment, only the prefix)
+        run: |
+          env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin CC="$CC" CXX="$CXX" cmake -S examples/standalone -B standalone-build \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$RUNNER_TEMP/prefix"
+          env -i HOME="$HOME" PATH=/usr/local/bin:/usr/bin:/bin cmake --build standalone-build -j$(nproc)
+      - name: Plugin tests against the installed asio_full_mcp::testing (clean environment)
+        run: env -i HOME="$HOME" PATH=/usr/bin:/bin ./standalone-build/hello_tests
+      - name: stdio smoke test
+        run: python3 .github/scripts/stdio_smoke.py standalone-build/hello_server hello hello-server
+
+  fetchcontent:
+    name: examples/standalone with FetchContent
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/deps
+      - name: Build examples/standalone (this checkout as the FetchContent source)
+        run: |
+          cmake -S examples/standalone -B standalone-build -DCMAKE_BUILD_TYPE=Release $DEPS_ARGS \
+            -DSTANDALONE_USE_FETCHCONTENT=ON -DFETCHCONTENT_SOURCE_DIR_ASIO_FULL_MCP="$GITHUB_WORKSPACE"
+          cmake --build standalone-build -j$(nproc) 2>&1 | tee build.log
+      - name: Only the library was built (no servers or tests of the subproject)
+        run: |
+          test ! -e standalone-build/_deps/asio_full_mcp-build/mcp_server
+          test ! -e standalone-build/_deps/asio_full_mcp-build/mcp_server_tests
+          ! find standalone-build -name mcp_server -o -name mcp_server_tests -o -name "mcp_conformance_*" | grep .
+      - name: Plugin tests (asio_full_mcp::testing from the subproject)
+        run: env -i HOME="$HOME" PATH=/usr/bin:/bin ./standalone-build/hello_tests
+      - name: stdio smoke test
+        run: python3 .github/scripts/stdio_smoke.py standalone-build/hello_server hello hello-server
