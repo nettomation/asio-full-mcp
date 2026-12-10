@@ -14,6 +14,13 @@ compatibility shims.
 
 ## [Unreleased]
 
+### Added
+
+- **Tests:** the "Try the demo" sign-in limits: the global demo cap per
+  minute (`MCP_OAUTH_DEMO_SIGN_INS_PER_MINUTE`), and the demo button's own
+  per-client limiter, which does not draw on the global credential sign-in
+  budget.
+
 ### Changed
 
 - **Documentation split into docs/:** the README is a short front page
@@ -21,9 +28,9 @@ compatibility shims.
   configuration, extending, protocol notes, security, architecture and
   testing moved unchanged into one file each under `docs/`.
 
-## [0.1.0] - unreleased
+## [0.1.0] - 2026-12-10
 
-First public release (the date is set when `v0.1.0` is tagged).
+First public release.
 
 ### Added
 
@@ -85,4 +92,5 @@ First public release (the date is set when `v0.1.0` is tagged).
 - **Platforms:** CI on Linux (GCC, plus AddressSanitizer and
   UndefinedBehaviorSanitizer), macOS (Apple Clang) and Windows (MSVC).
 
+[Unreleased]: https://github.com/nettomation/asio-full-mcp/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/nettomation/asio-full-mcp/releases/tag/v0.1.0
