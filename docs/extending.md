@@ -163,8 +163,8 @@ one handler is registered (otherwise the method stays unknown, `-32601`).
 
 Besides `/mcp`, a plugin can serve plain HTTP pages (a front page at `/`,
 documentation; the core's OAuth sign-in pages work this way). The handler gets the request, the TCP peer address and
-whether this hop is TLS, and returns the complete response. Paths match
-exactly, without the query string; `/mcp` is reserved; unknown paths get a
+whether this hop is TLS, and returns the complete response. Paths are
+matched without the query string; `/mcp` is reserved; unknown paths get a
 `404` listing the available ones.
 
 ```cpp
@@ -186,6 +186,29 @@ REGISTER_MCP_PLUGIN("status_page", register_status_page);
 Pass the client-controlled `Host` header through `safe_host()` before
 putting it into a URL; behind a proxy use `client_host()` /
 `client_used_https()` from `trusted_proxy.hpp`.
+
+**Prefix routes and query parameters.** A path ending in `/*` is a prefix
+route: `/api/*` serves `/api`, `/api/` and everything below `/api/`. Rules:
+
+- an exact route wins over a prefix route (`/api/status` next to `/api/*`);
+- among prefix routes the longest prefix wins (`/api/v2/*` over `/api/*`);
+- `/*` is a catch-all for whatever nothing else serves; it never gets
+  `/mcp`, and the core routes (OAuth, `/.well-known/...`) are exact, so they
+  still win;
+- `*` is allowed only as the last segment; `/mcp/*` is rejected.
+
+Besides `req`, `peer` and `tls` the handler gets:
+
+| Field | Meaning |
+|---|---|
+| `r.path` | request path without the query string, raw (not percent-decoded) |
+| `r.subpath` | for a prefix route the raw rest after the prefix (`x/y` for `/api/x/y`, empty for `/api` and `/api/`); empty for exact routes. Not decoded and may contain `..`: check it before using it as a file name |
+| `r.query` | `QueryParams`, parsed once per request: `get(name)` (first value, `std::optional`), `all(name)`, `contains(name)`, `items()`. Values are percent-decoded, `+` is a space, `?flag` has an empty value, a malformed escape (`%zz`) is kept literally |
+
+`examples/example_server/plugins/echo_page_plugin.cpp` registers `/echo/*`:
+`curl 'http://127.0.0.1:8080/echo/a/b?name=Jane+Doe'` answers with the
+subpath `a/b` and `Hello, Jane Doe!`, both HTML-escaped (they come from the
+client).
 
 ## Protecting /mcp with OAuth
 
@@ -500,6 +523,7 @@ ignored.
 | `examples/example_server/plugins/multiply_tool_plugin.cpp` | `multiply` | `multiply` tool (smallest example) |
 | `examples/example_server/plugins/slow_countdown_tool_plugin.cpp` | `slow_countdown` | `slow_countdown` tool (progress streaming) |
 | `examples/example_server/plugins/greet_me_tool_plugin.cpp` | `greet_me` | `greet_me` tool (asks the user for their name: elicitation) |
+| `examples/example_server/plugins/echo_page_plugin.cpp` | `echo_page` | HTTP prefix route `/echo/*`: shows the subpath and the `name` query parameter |
 | `examples/example_server/plugins/oauth_demo_plugin.cpp` | `oauth_demo` | Only with `MCP_EXAMPLE_OAUTH_PASSWORD`: sign-in (OAuth) with a demo login, `whoami` tool; protects `/mcp` |
 | `examples/example_server/plugins/server_resources_plugin.cpp` | `server_resources` | `config://server/settings`, `status://system/uptime` |
 | `examples/example_server/plugins/service_logs_plugin.cpp` | `service_logs` | `logs://service/{service_name}` template + `diagnose_service` prompt |

@@ -90,7 +90,7 @@ asio-full-mcp/
 ├── examples/
 │   ├── example_server/     # mcp_example_server: its own main + the demo plugins
 │   │   ├── main.cpp                # its main(): calls asio_full_mcp::run_server()
-│   │   └── plugins/                # reference plugins, one file each (multiply, slow_countdown, greet_me, oauth_demo, server resources, service logs)
+│   │   └── plugins/                # reference plugins, one file each (multiply, slow_countdown, greet_me, oauth_demo, echo_page, server resources, service logs)
 │   ├── conformance_server/ # mcp_conformance_server: test fixture for the official MCP conformance suite
 │   │   ├── main.cpp                # its main(): sets the identity, calls run_server()
 │   │   ├── plugins/                # conformance_plugin.cpp: the suite's tools/resources/prompts (test_simple_text, ...)
