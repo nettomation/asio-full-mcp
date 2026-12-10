@@ -461,10 +461,10 @@ server built is started over stdio and must list its tool. The
 
 `.github/workflows/portability.yml` builds everything and runs the two
 test binaries plus a stdio smoke test of the servers on macOS (Apple clang,
-Homebrew OpenSSL) and Windows (MSVC + Ninja, the runner's OpenSSL). Hosted
-macOS/Windows runners cost extra minutes on a private repository, so it
-runs only manually (Actions -> Run workflow, input `platforms`:
-`all`/`windows`/`macos`) and on pull requests that change the workflow.
+Homebrew OpenSSL) and Windows (MSVC + Ninja, the runner's OpenSSL) on every
+pull request and push to `main`; a failing platform fails the check. It can
+also be started manually for one platform (Actions -> Run workflow, input
+`platforms`: `all`/`windows`/`macos`).
 MSVC-specific compiler settings (`/bigobj`, `/utf-8`, `NOMINMAX`, ...) are
 in `CMakeLists.txt`.
 
@@ -1528,6 +1528,10 @@ there.
   hand-written loop without `--help`; settings other than the flags
   (`ServerOptions`) are read from the environment where they are used
   rather than from one config struct.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
