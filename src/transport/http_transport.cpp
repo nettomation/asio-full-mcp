@@ -229,8 +229,13 @@ template <typename AsyncStream>
 static net::awaitable<bool> serve_http_route(AsyncStream& stream, const http::request<http::string_body>& req,
                                              std::string_view path, const McpServerState& state,
                                              bool can_keep_alive) {
-    if (const HttpRouteHandler* route = state.http_routes.find(path)) {
-        auto res = co_await (*route)(HttpRouteRequest{req, peer_address(stream), kIsTlsStream<AsyncStream>});
+    if (const auto route = state.http_routes.match(path)) {
+        const std::string_view target = req.target();
+        const auto q = target.find('?');
+        const QueryParams query(q == std::string_view::npos ? std::string_view{} : target.substr(q + 1));
+        auto res = co_await (*route->handler)(HttpRouteRequest{
+            .req = req, .peer = peer_address(stream), .tls = kIsTlsStream<AsyncStream>,
+            .path = path, .subpath = route->subpath, .query = query});
         res.keep_alive(res.keep_alive() && can_keep_alive);
         co_return co_await send_response(stream, std::move(res));
     }

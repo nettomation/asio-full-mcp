@@ -253,6 +253,7 @@ asio_full_mcp_add_plugin(mcp_example_plugins SOURCES
     examples/example_server/plugins/service_logs_plugin.cpp
     examples/example_server/plugins/greet_me_tool_plugin.cpp
     examples/example_server/plugins/oauth_demo_plugin.cpp
+    examples/example_server/plugins/echo_page_plugin.cpp
 )
 mcp_strict_warnings(mcp_example_plugins)
 # The fixtures of the official MCP conformance suite (test_simple_text,

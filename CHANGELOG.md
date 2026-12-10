@@ -20,6 +20,13 @@ compatibility shims.
   minute (`MCP_OAUTH_DEMO_SIGN_INS_PER_MINUTE`), and the demo button's own
   per-client limiter, which does not draw on the global credential sign-in
   budget.
+- **HTTP prefix routes and query parameters:** a route path ending in `/*`
+  (e.g. `/api/*`) serves the prefix and everything below it (exact routes
+  win, then the longest prefix; `/*` is a catch-all that never gets `/mcp`
+  or the core routes). `HttpRouteRequest` gains `path`, `subpath` (both raw)
+  and `query` (`QueryParams`, percent-decoded); new
+  `HttpRouteRegistry::match()`. Existing handlers compile unchanged.
+  Example: `echo_page` plugin (`/echo/*`).
 
 ### Changed
 
