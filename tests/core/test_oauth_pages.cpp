@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "asio_full_mcp/testing/test_framework.hpp"
+#include "asio_full_mcp/testing/test_env.hpp"
 #include "oauth/pages.hpp"
 
+#include <string>
+
 // Page helpers of the core OAuth server (oauth/pages.hpp, asio_full_mcp/html_page.hpp): the form parser,
-// the security headers, and the generic sign-in page.
+// the security headers, the generic sign-in page, and the limits of the
+// "Try the demo" button (OAuthProvider::demo).
 
 TEST_CASE("Pages: form_field decodes application/x-www-form-urlencoded values") {
     const std::string body = "username=a%40b.example&password=p%2Bw+x%zz&empty=&last=%41";
@@ -39,4 +43,40 @@ TEST_CASE("Pages: generic sign-in page without provider texts") {
     REQUIRE(html.find("<label>Access code</label><input type=\"password\" name=\"code\"") != std::string::npos);
     REQUIRE(html.find("Sign in and allow</button>") != std::string::npos);
     REQUIRE(html.find("</body></html>") != std::string::npos);
+}
+
+TEST_CASE("OAuth: demo sign-ins have a global per-minute cap") {
+    // Every demo sign-in creates demo state, so all clients together get
+    // MCP_OAUTH_DEMO_SIGN_INS_PER_MINUTE of them (default 30).
+    asio_full_mcp::testing::unset_env("MCP_OAUTH_DEMO_SIGN_INS_PER_MINUTE");
+    const auto t = RateLimiter::Clock::now();
+    {
+        RateLimiter def = mcp_oauth::make_demo_sign_in_limiter();
+        for (int i = 0; i < 30; ++i) REQUIRE(def.check_and_record("demo", t).allowed);  // default 30
+        auto refused = def.check_and_record("demo", t);
+        REQUIRE(!refused.allowed);
+        REQUIRE(refused.retry_after.count() <= 60);
+        REQUIRE(def.check_and_record("demo", t + std::chrono::seconds(61)).allowed);  // next minute
+    }
+    asio_full_mcp::testing::set_env("MCP_OAUTH_DEMO_SIGN_INS_PER_MINUTE", "3");
+    RateLimiter three = mcp_oauth::make_demo_sign_in_limiter();
+    for (int i = 0; i < 3; ++i) REQUIRE(three.check_and_record("demo", t).allowed);
+    REQUIRE(!three.check_and_record("demo", t).allowed);
+    asio_full_mcp::testing::unset_env("MCP_OAUTH_DEMO_SIGN_INS_PER_MINUTE");
+}
+
+TEST_CASE("OAuth: demo button has its own per-client limit, not the global sign-in budget") {
+    // 150 different demo visitors in one window: the global sign-in limit
+    // (MCP_OAUTH_LOGIN_GLOBAL_MAX, default 100 per window) must not refuse
+    // them, so a demo surge can't lock credential sign-ins out...
+    const auto t = RateLimiter::Clock::now();
+    auto& demo = mcp_oauth::demo_client_limiter();
+    REQUIRE(&demo != &mcp_oauth::sign_in_limiter());
+    for (int i = 0; i < 150; ++i) {
+        REQUIRE(demo.check_and_record("demo-visitor-" + std::to_string(i), t).allowed);
+    }
+    // ...but one visitor is still limited (per-client max from the sign-in settings).
+    bool refused = false;
+    for (int i = 0; i < 100000 && !refused; ++i) refused = !demo.check_and_record("demo-visitor-0", t).allowed;
+    REQUIRE(refused);
 }
