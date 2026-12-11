@@ -380,6 +380,7 @@ add_executable(mcp_server_tests
     tests/core/test_shutdown_coordinator.cpp
     tests/core/test_session_manager.cpp
     tests/core/test_tool_registry.cpp
+    tests/core/test_typed_args.cpp
     tests/core/test_resource_registry.cpp
     tests/core/test_prompt_registry.cpp
     tests/core/test_notification_hub.cpp

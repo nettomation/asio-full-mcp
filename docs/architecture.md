@@ -21,6 +21,8 @@ asio-full-mcp/
 │   ├── server_state.hpp            # McpServerState (everything below) + build_default_server()
 │   ├── server_identity.hpp         # ServerIdentity: serverInfo name/version/title/icons, who wins
 │   ├── tool_registry.hpp           # ToolRegistry, ToolDefinition, ToolContext (per-call context)
+│   ├── typed_args.hpp              # typed tool arguments: ASIO_FULL_MCP_ARGS, schema_of<T>(), typed_handler<T>()
+│   ├── schema.hpp                  # JSON Schema builder (schema::object/field/number/...)
 │   ├── resource_registry.hpp       # ResourceRegistry: static resources + {var} URI templates
 │   ├── prompt_registry.hpp         # PromptRegistry: prompt templates with arguments
 │   ├── completion.hpp              # CompletionHandler, complete_from(): argument suggestions (completion/complete)
@@ -158,6 +160,7 @@ WebSocket connections take the same path up to the upgrade in
 | `include/asio_full_mcp/run_server.hpp`, `src/run_server.cpp` | The library's entry point, called from each application's own `main()`: `parse_server_options()` (CLI flags -> `ServerOptions`), `run_server(options)` (builds the server state, signal handler for graceful shutdown, starts the stdio loop or the TCP acceptor, runs the `io_context` on N threads) and `run_server(argc, argv)` (both in one). See [Your own main()](building.md#your-own-main-and-serveroptions). |
 | `include/asio_full_mcp/server_state.hpp`, `src/server_state.cpp` | `McpServerState` bundles all registries, the session and shutdown managers and runtime flags. `build_default_server()` wires the registries' change callbacks to list_changed notifications and applies the enabled plugins (`PluginRegistry::apply_enabled`). |
 | `include/asio_full_mcp/tool_registry.hpp` | `ToolDefinition` (name, description, input schema, `streams_progress`, handler, annotations, `required_client_capabilities`), `MissingRequiredClientCapability` + `missing_client_capabilities()`, `ToolRegistry`, and `ToolContext`: request id, shutdown flag, progress reporting, `elicit()`, `sample()`, `list_roots()`, `ask()`, `can_ask()` (questions to the client, `client_input.hpp`), `log()` (log messages to the client), session id, bearer token and `request()` (the `RequestContext`) for the current call. |
+| `include/asio_full_mcp/typed_args.hpp`, `include/asio_full_mcp/schema.hpp` | Opt-in typed tool arguments (`ASIO_FULL_MCP_ARGS`, `schema_of<T>()`, `parse_args<T>()`, `typed_handler<T>()`) and a small JSON Schema builder; see [Typed arguments](extending.md#typed-arguments). |
 | `include/asio_full_mcp/resource_registry.hpp` | Static resources and `{var}` URI templates (e.g. `logs://service/{service_name}`), `ResourceContent` (text or blob). |
 | `include/asio_full_mcp/prompt_registry.hpp` | Named prompt templates with typed arguments; the handler returns role-tagged messages. |
 | `include/asio_full_mcp/http_routes.hpp` | `HttpRouteRegistry`: plugins register an `HttpRouteDefinition` (path such as `/`, handler that returns a complete HTTP response, `listed`) with `register_route()`. Also `safe_host()` for building URLs from the client-controlled Host header, `static_content_route()` and `endpoint_not_found()` (the 404 listing the paths). |

@@ -20,6 +20,18 @@ compatibility shims.
   contains the text; `MCP_TEST_TRACE=1` prints each case's name to stderr
   before it runs and its duration after it (CI sets it, so a crash names
   its test).
+- **Typed tool arguments (opt-in):** `asio_full_mcp/typed_args.hpp`.
+  Describe a struct with `ASIO_FULL_MCP_ARGS(Args, (member, "description"), ...)`
+  (or `BOOST_DESCRIBE_STRUCT`), then use `.input_schema =
+  asio_full_mcp::schema_of<Args>()` and `.handler =
+  asio_full_mcp::typed_handler<Args>(...)` in an ordinary `register_tool({...})`
+  block: the schema is generated from the struct and the handler gets the
+  parsed struct. Arguments that don't fit answer `Invalid arguments: '<field>'
+  ...` (isError) without calling the handler. The `multiply` example tool uses
+  it (its `tools/list` entry is unchanged).
+- **Schema builder:** `asio_full_mcp/schema.hpp`, e.g.
+  `schema::object({schema::field("a", schema::number().description("First operand"))})`
+  for hand-written inputSchemas.
 - **Tests:** the "Try the demo" sign-in limits: the global demo cap per
   minute (`MCP_OAUTH_DEMO_SIGN_INS_PER_MINUTE`), and the demo button's own
   per-client limiter, which does not draw on the global credential sign-in
