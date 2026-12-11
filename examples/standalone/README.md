@@ -68,7 +68,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$HOME/.local
 cmake --build build -j$(nproc)
 ```
 
-`find_package(asio-full-mcp 0.1 CONFIG REQUIRED)` provides the targets
+`find_package(asio-full-mcp 0.2 CONFIG REQUIRED)` provides the targets
 `asio_full_mcp::core` and `asio_full_mcp::testing` and the helpers
 `asio_full_mcp_add_plugin()`, `asio_full_mcp_add_server()` and
 `asio_full_mcp_add_test()`. Only OpenSSL has to come from the system.

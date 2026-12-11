@@ -106,7 +106,7 @@ configure your project with `-DCMAKE_PREFIX_PATH=<prefix>`) or fetched at a
 release tag:
 
 ```cmake
-find_package(asio-full-mcp 0.1 CONFIG REQUIRED)
+find_package(asio-full-mcp 0.2 CONFIG REQUIRED)
 
 # or, without an install step:
 # include(FetchContent)

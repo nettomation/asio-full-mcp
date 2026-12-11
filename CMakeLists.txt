@@ -3,7 +3,7 @@
 
 cmake_minimum_required(VERSION 3.20)
 # The library's version (SemVer). It is the version of the installed CMake
-# package asio-full-mcp (find_package(asio-full-mcp 0.1 CONFIG)).
+# package asio-full-mcp (find_package(asio-full-mcp 0.2 CONFIG)).
 project(asio_full_mcp VERSION 0.2.0 LANGUAGES CXX)
 
 # Require C++20 for coroutines (co_await / net::awaitable)
