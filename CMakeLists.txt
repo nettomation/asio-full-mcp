@@ -254,6 +254,7 @@ asio_full_mcp_add_plugin(mcp_example_plugins SOURCES
     examples/example_server/plugins/greet_me_tool_plugin.cpp
     examples/example_server/plugins/oauth_demo_plugin.cpp
     examples/example_server/plugins/echo_page_plugin.cpp
+    examples/example_server/plugins/call_log_plugin.cpp
 )
 mcp_strict_warnings(mcp_example_plugins)
 # The fixtures of the official MCP conformance suite (test_simple_text,
@@ -381,6 +382,7 @@ add_executable(mcp_server_tests
     tests/core/test_session_manager.cpp
     tests/core/test_tool_registry.cpp
     tests/core/test_typed_args.cpp
+    tests/core/test_tool_middleware.cpp
     tests/core/test_resource_registry.cpp
     tests/core/test_prompt_registry.cpp
     tests/core/test_notification_hub.cpp

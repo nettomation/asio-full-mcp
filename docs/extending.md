@@ -174,6 +174,59 @@ read-only, destructive, not idempotent, open world), so mark read-only tools. Na
 five `ToolAnnotations` fields in declaration order: they have no default, so
 with `-Wextra` GCC warns about skipped ones.
 
+## Tool-call middleware
+
+Behaviour that every tool should share (logging, timing, counting, access
+checks) can wrap all tool calls instead of being repeated in each handler.
+Tools stay ordinary `register_tool({...})` blocks; a plugin function adds a
+middleware with `state.tools.add_middleware(...)`. It gets the call (tool
+name via `call.name()`, definition and annotations via `call.tool`,
+arguments in `call.arguments`), the tool's `ctx`, and `next`, the rest of
+the chain. From `examples/example_server/plugins/call_log_plugin.cpp`
+(active with `CALL_LOG=1`):
+
+<!-- snippet: examples/example_server/plugins/call_log_plugin.cpp -->
+```cpp
+    state.tools.add_middleware(
+        [](ToolCallInfo call, const ToolContext& ctx, ToolNext next) -> net::awaitable<json> {
+            const std::string name = call.name();
+            const auto start = std::chrono::steady_clock::now();
+            json result = co_await next(std::move(call), ctx);
+            const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                std::chrono::steady_clock::now() - start).count();
+            std::cerr << "[call_log] " << name << " " << ms << " ms"
+                      << (result.is_object() && result.value("isError", false) ? " (error)" : "") << "\n";
+            co_return result;
+        });
+```
+
+Rules:
+
+- **Order:** middleware runs in the order it was added; the first added is
+  the outermost (its code before `next` runs first, after `next` last).
+- **Opt-in:** without middleware the handler is called directly; responses
+  and `tools/list` are unchanged.
+- **Validation first:** unknown tools, missing required client capabilities
+  and arguments that fail the `inputSchema` are answered before any
+  middleware runs. A middleware may change `call.arguments` before passing
+  the call on; changed arguments are **not** validated again.
+- **Short-circuit:** return a result without calling `next` (e.g.
+  `ToolRegistry::make_text_result("Not allowed", true)`) and the tool does
+  not run.
+- **Errors:** an exception from a middleware is answered like one from the
+  tool (a JSON-RPC error, e.g. `-32603 Internal error`).
+- **Statistics** count the result the whole chain returns.
+- **Progress and log messages** go through `ctx` unchanged; the code after
+  `next` runs once the tool has returned its final result.
+- **Questions (elicitation):** in 2025-11-25 sessions the question is asked
+  inside `next`. In 2026-07-28 (multi round-trip requests) the first call
+  returns, the library replaces the chain's result with the questions, and
+  every retry of the client is a new call through the whole chain.
+- **Who is calling:** `ctx.request()` (protocol revision, client info and
+  capabilities), `ctx.session_id()`, `ctx.bearer_token()`.
+- **When:** add middleware at startup (from a plugin function); after the
+  first tool call `add_middleware()` throws `std::logic_error`.
+
 ## A resource
 
 ```cpp

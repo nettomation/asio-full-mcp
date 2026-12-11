@@ -14,6 +14,16 @@ compatibility shims.
 
 ## [Unreleased]
 
+### Added
+
+- **Tool-call middleware (opt-in):** `state.tools.add_middleware(
+  [](ToolCallInfo call, const ToolContext& ctx, ToolNext next) -> net::awaitable<json> {...})`
+  wraps every tool call (first added = outermost). It runs after the
+  `inputSchema` validation, can change the arguments or the result, or answer
+  without calling the tool. Without middleware nothing changes. New example
+  plugin `call_log` (with `CALL_LOG=1`: logs each tool call's name and
+  duration to stderr). See docs/extending.md, "Tool-call middleware".
+
 ## [0.2.0] - 2026-12-11
 
 ### Added

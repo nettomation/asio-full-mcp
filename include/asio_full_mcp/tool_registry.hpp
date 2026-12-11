@@ -8,6 +8,7 @@
 #include "request_context.hpp"
 #include "shutdown_coordinator.hpp"
 
+#include <atomic>
 #include <stdexcept>
 
 // ============================================================================
@@ -19,6 +20,7 @@
 // that needs a capability the client did not declare.
 // ToolRegistry: the registered tools; changes fire list_changed.
 // Not thread-safe: register at startup (see docs/extending.md).
+// ToolMiddleware: optional code around every tool call (add_middleware()).
 // ToolContext: what a handler gets about the current call - request id,
 // shutdown flag, report_progress(), questions to the client (elicit(),
 // sample(), list_roots(), ask(); client_input.hpp), log(), MCP session id,
@@ -281,6 +283,56 @@ private:
     json required_;
 };
 
+// ---------------------------------------------------------------------------
+// Tool-call middleware (opt-in): code that runs around every tools/call, for
+// behaviour shared by all tools (logging, timing, counting, access checks).
+//
+//   state.tools.add_middleware(
+//       [](ToolCallInfo call, const ToolContext& ctx, ToolNext next) -> net::awaitable<json> {
+//           // before the tool (may change call.arguments)
+//           json result = co_await next(std::move(call), ctx);
+//           // after the tool (may change the result)
+//           co_return result;
+//       });
+//
+// - Order: registration order, the first added is the outermost.
+// - Runs after the tool lookup, the required-capability check and the
+//   inputSchema validation: unknown tools and invalid arguments never reach
+//   middleware. Arguments a middleware changes are NOT validated again.
+// - Short-circuit: return a result without calling next (e.g.
+//   ToolRegistry::make_text_result("denied", true)); the tool does not run.
+// - Exceptions thrown by a middleware are handled like exceptions from the
+//   tool (JSON-RPC error, e.g. -32603 Internal error).
+// - Statistics count the final result the chain returns.
+// - Progress and log messages go through ctx unchanged; the code after
+//   next() runs once the tool has returned its final result.
+// - 2026-07-28 multi round-trip requests: every retry of the client is a new
+//   call through the whole chain. When the tool has open questions, the
+//   library replaces whatever the chain returned by the InputRequiredResult.
+// - Who is calling: ctx.request() (protocol revision, client info and
+//   capabilities), ctx.session_id(), ctx.bearer_token().
+// - Add middleware at startup (e.g. from a plugin function), before the
+//   first tool call: add_middleware() throws std::logic_error afterwards.
+//   Without middleware the handler is called directly, as before.
+// ---------------------------------------------------------------------------
+
+struct ToolDefinition;
+
+// The call a middleware sees: which tool, and its (already validated)
+// arguments. Passed by value; change `arguments` and hand it to next().
+struct ToolCallInfo {
+    const ToolDefinition* tool = nullptr;  // never null
+    json arguments;
+
+    const std::string& name() const;
+};
+
+// The rest of the chain: the next middleware, or the tool itself.
+using ToolNext = std::function<net::awaitable<json>(ToolCallInfo call, const ToolContext& ctx)>;
+using ToolMiddleware = std::function<net::awaitable<json>(ToolCallInfo call, const ToolContext& ctx, ToolNext next)>;
+
+inline const std::string& ToolCallInfo::name() const { return tool->name; }
+
 class ToolRegistry {
 public:
     using ChangeCallback = std::function<void()>;
@@ -317,6 +369,26 @@ public:
         return (it != tools_.end()) ? &it->second : nullptr;
     }
 
+    // Adds a middleware around every tool call (see ToolMiddleware above).
+    // Throws std::logic_error once a tool has been called.
+    void add_middleware(ToolMiddleware middleware) {
+        if (called_.load(std::memory_order_relaxed)) {
+            throw std::logic_error("add_middleware: tools have already been called; add middleware at startup");
+        }
+        middleware_.push_back(std::move(middleware));
+    }
+
+    bool has_middleware() const noexcept { return !middleware_.empty(); }
+
+    // Runs `tool` with `args` through the middleware chain (used by the
+    // dispatcher after argument validation). Without middleware this is the
+    // plain handler call.
+    net::awaitable<json> call_tool(const ToolDefinition& tool, json args, const ToolContext& ctx) const {
+        called_.store(true, std::memory_order_relaxed);
+        if (middleware_.empty()) co_return co_await tool.handler(args, ctx);
+        co_return co_await run_chain(0, ToolCallInfo{&tool, std::move(args)}, ctx);
+    }
+
     json list_tools_json() const {
         json arr = json::array();
         for (const auto& name : order_) {
@@ -350,8 +422,19 @@ private:
         if (on_changed_) on_changed_();
     }
 
+    // Arguments by value: the frame outlives the caller's temporaries.
+    net::awaitable<json> run_chain(std::size_t index, ToolCallInfo call, const ToolContext& ctx) const {
+        if (index == middleware_.size()) co_return co_await call.tool->handler(call.arguments, ctx);
+        ToolNext next = [this, index](ToolCallInfo c, const ToolContext& x) {
+            return run_chain(index + 1, std::move(c), x);
+        };
+        co_return co_await middleware_[index](std::move(call), ctx, std::move(next));
+    }
+
     std::vector<std::string> order_;
     std::unordered_map<std::string, ToolDefinition> tools_;
     ChangeCallback on_changed_;
+    std::vector<ToolMiddleware> middleware_;
+    mutable std::atomic<bool> called_{false};
 };
 
