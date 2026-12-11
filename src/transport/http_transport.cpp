@@ -33,6 +33,9 @@ template <typename AsyncStream>
 static net::awaitable<bool> serve_http_route(AsyncStream& stream, const http::request<http::string_body>& req,
                                              std::string_view path, const McpServerState& state,
                                              bool can_keep_alive);
+template <typename AsyncStream>
+static net::awaitable<bool> send_route_response(AsyncStream& stream, const http::request<http::string_body>& req,
+                                                HttpResponse res);
 static net::awaitable<void> handle_websocket_upgrade(PlainHttpStream& stream, http::request<http::string_body> req,
                                                      McpServerState& state, std::string session_id);
 static net::awaitable<void> handle_websocket_upgrade(TlsHttpStream& stream, http::request<http::string_body> req,
@@ -237,9 +240,22 @@ static net::awaitable<bool> serve_http_route(AsyncStream& stream, const http::re
             .req = req, .peer = peer_address(stream), .tls = kIsTlsStream<AsyncStream>,
             .path = path, .subpath = route->subpath, .query = query});
         res.keep_alive(res.keep_alive() && can_keep_alive);
-        co_return co_await send_response(stream, std::move(res));
+        co_return co_await send_route_response(stream, req, std::move(res));
     }
-    co_return co_await send_response(stream, endpoint_not_found(req.version(), state.http_routes));
+    co_return co_await send_route_response(stream, req, endpoint_not_found(req.version(), state.http_routes));
+}
+
+// Writes a page response. For HEAD: the GET headers, including the
+// Content-Length (computed from the body, or set by a handler that skipped
+// reading it, e.g. static files), but no body.
+template <typename AsyncStream>
+static net::awaitable<bool> send_route_response(AsyncStream& stream, const http::request<http::string_body>& req,
+                                                HttpResponse res) {
+    if (req.method() != http::verb::head) co_return co_await send_response(stream, std::move(res));
+    if (!res.has_content_length()) res.prepare_payload();
+    res.body().clear();
+    co_await http::async_write(stream, res, net::use_awaitable);
+    co_return res.keep_alive();
 }
 
 // Overloaded per concrete stream type since run_plain_ws_session/

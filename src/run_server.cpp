@@ -4,6 +4,7 @@
 #include "asio_full_mcp/run_server.hpp"
 #include "asio_full_mcp/common.hpp"
 #include "asio_full_mcp/server_state.hpp"
+#include "asio_full_mcp/static_files.hpp"
 #include "host_validation.hpp"
 #include "stats_routes.hpp"
 #include "transport/stdio_transport.hpp"
@@ -81,6 +82,20 @@ int run_server(const ServerOptions& options) {
     }
 
     auto state = build_default_server(num_threads, tls_enabled, !stateless_http);
+    // MCP_STATIC_DIR: a folder served over HTTP (static_files.hpp). Mounted
+    // after the plugins; a plugin route at the same path is replaced.
+    if (!use_stdio) {
+        try {
+            if (const auto static_dir = static_dir_config_from_env()) {
+                register_static_dir(state->http_routes, static_dir->route_path, static_dir->dir,
+                                    static_file_options_from_env());
+                std::cout << "Serving static files at " << static_dir->route_path << " from MCP_STATIC_DIR\n";
+            }
+        } catch (const std::exception& e) {
+            std::cerr << "Error: " << e.what() << "\n";
+            return 1;
+        }
+    }
     const auto host_check = host_validation::resolve_host_validation(
         options.dns_rebinding_protection, options.allowed_hosts,
         std::getenv("MCP_DNS_REBINDING_PROTECTION"), std::getenv("MCP_ALLOWED_HOSTS"));

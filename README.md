@@ -15,6 +15,8 @@ on Boost.Asio coroutines (`net::awaitable`) and Boost.Beast.
   Server-Sent Events) and WebSocket (`ws://` / `wss://`).
 - **Plugins** add tools, resources, prompts and plain HTTP pages without
   touching the core.
+- **Static files** from a folder on disk (`MCP_STATIC_DIR` or
+  `register_static_dir()`), next to `/mcp`.
 - **OAuth 2.1 sign-in** for plugins (authorization server in the core), so
   users can add a server to Claude, ChatGPT and other MCP apps.
 - **Demo plugins** show each extension point
@@ -160,6 +162,7 @@ with `asio_full_mcp::testing::make_access_token()` (the last test in
 - [docs/configuration.md](docs/configuration.md): running the server, HTTPS with a local CA, environment variables.
 - [docs/extending.md](docs/extending.md): writing plugins (tools, resources, prompts, pages, sign-in), progress, logging, elicitation, change notifications.
 - [docs/protocol.md](docs/protocol.md): protocol revisions, HTTP and WebSocket details, sessions, transport differences, shutdown.
+- [docs/static-files.md](docs/static-files.md): serving a folder from disk (`MCP_STATIC_DIR`, `register_static_dir()`).
 - [docs/security.md](docs/security.md): DNS-rebinding protection, OAuth 2.1 authentication, public deployment.
 - [docs/architecture.md](docs/architecture.md): repository layout, how a request flows, module reference (for contributors).
 - [docs/testing.md](docs/testing.md): test support for plugins, the test suites, the official MCP conformance suite.
