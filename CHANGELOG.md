@@ -48,6 +48,9 @@ compatibility shims.
 
 ### Changed
 
+- **Package version 0.2:** the CMake package uses `SameMinorVersion`
+  compatibility, so consumers update `find_package(asio-full-mcp 0.1 ...)` to
+  `0.2` (and the FetchContent tag to `v0.2.0`).
 - **Documentation split into docs/:** the README is a short front page
   (quick start, minimal library example, what is supported); building,
   configuration, extending, protocol notes, security, architecture and
