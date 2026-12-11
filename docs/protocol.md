@@ -128,7 +128,7 @@ int main(int argc, char* argv[]) {
 ```
 
 The library's own version is in the generated, installed header
-`asio_full_mcp/version.hpp`: `ASIO_FULL_MCP_VERSION` (`"0.1.0"`, the CMake
+`asio_full_mcp/version.hpp`: `ASIO_FULL_MCP_VERSION` (`"0.2.0"`, the CMake
 project version), `ASIO_FULL_MCP_VERSION_MAJOR/_MINOR/_PATCH` and
 `asio_full_mcp::library_version()`. The outbound User-Agents
 (`https_client.hpp` default `asio-full-mcp/1.0`, CIMD fetches

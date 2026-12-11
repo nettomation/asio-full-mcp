@@ -81,7 +81,7 @@ cmake --build build -j$(nproc)
 ```
 
 This fetches the repository (`ASIO_FULL_MCP_GIT_REPOSITORY`, at
-`ASIO_FULL_MCP_GIT_TAG`, default the release tag `v0.1.0`) and builds the library as part of
+`ASIO_FULL_MCP_GIT_TAG`, default the release tag `v0.2.0`) and builds the library as part of
 this project; add `-DFETCHCONTENT_SOURCE_DIR_ASIO_FULL_MCP=<checkout>` to
 use a local checkout instead. As a subproject asio-full-mcp builds only the
 library and the helpers: its own servers and tests

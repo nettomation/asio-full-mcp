@@ -112,7 +112,7 @@ find_package(asio-full-mcp 0.1 CONFIG REQUIRED)
 # include(FetchContent)
 # FetchContent_Declare(asio_full_mcp
 #     GIT_REPOSITORY https://github.com/nettomation/asio-full-mcp.git
-#     GIT_TAG v0.1.0
+#     GIT_TAG v0.2.0
 #     GIT_SHALLOW TRUE)
 # FetchContent_MakeAvailable(asio_full_mcp)
 

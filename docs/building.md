@@ -57,7 +57,7 @@ cmake --build build -j$(nproc)
 cmake --install build --prefix "$HOME/.local/asio-full-mcp"
 ```
 
-This installs the CMake package `asio-full-mcp` (version 0.1.0): the static
+This installs the CMake package `asio-full-mcp` (version 0.2.0): the static
 core library, the static testing library, the public headers
 `include/asio_full_mcp/` (with `testing/`) and `lib/cmake/asio-full-mcp/`
 with the exported targets `asio_full_mcp::core` and `asio_full_mcp::testing`
