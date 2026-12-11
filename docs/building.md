@@ -66,7 +66,7 @@ and the CMake helpers below. No binaries are installed and the core has no
 it like this:
 
 ```cmake
-find_package(asio-full-mcp 0.1 CONFIG REQUIRED)  # -DCMAKE_PREFIX_PATH=<prefix>
+find_package(asio-full-mcp 0.2 CONFIG REQUIRED)  # -DCMAKE_PREFIX_PATH=<prefix>
 asio_full_mcp_add_plugin(my_plugin SOURCES my_plugin.cpp)
 asio_full_mcp_add_server(my_server PLUGINS my_plugin SOURCES main.cpp)
 asio_full_mcp_add_test(my_tests PLUGINS my_plugin SOURCES test_my_plugin.cpp)
@@ -118,7 +118,7 @@ ignored (`add_plugin()` returns `false`). A plugin can therefore offer both
 `REGISTER_MCP_PLUGIN` and an explicit call; whichever runs second is a no-op.
 
 Versions: 0.x releases are compatible only within the same major.minor
-(`find_package(asio-full-mcp 0.1)` accepts 0.1.x), as SemVer allows breaking
+(`find_package(asio-full-mcp 0.2)` accepts 0.2.x), as SemVer allows breaking
 changes in a 0.x minor release.
 
 Dependencies of the installed package:

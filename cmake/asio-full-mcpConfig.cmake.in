@@ -3,7 +3,7 @@
 
 # asio-full-mcp CMake package.
 #
-#   find_package(asio-full-mcp 0.1 CONFIG REQUIRED)
+#   find_package(asio-full-mcp 0.2 CONFIG REQUIRED)
 #   asio_full_mcp_add_plugin(my_plugin SOURCES my_plugin.cpp)
 #   asio_full_mcp_add_server(my_server PLUGINS my_plugin SOURCES main.cpp)
 #   asio_full_mcp_add_test(my_tests PLUGINS my_plugin SOURCES test_my_plugin.cpp)

@@ -30,7 +30,7 @@ if(STANDALONE_USE_FETCHCONTENT)
     # servers, tests or install rules of its own).
     FetchContent_MakeAvailable(asio_full_mcp)
 else()
-    find_package(asio-full-mcp 0.1 CONFIG REQUIRED)
+    find_package(asio-full-mcp 0.2 CONFIG REQUIRED)
 endif()
 
 # The plugin: an OBJECT library, so its REGISTER_MCP_PLUGIN initializer is
