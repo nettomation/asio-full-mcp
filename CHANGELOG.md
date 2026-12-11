@@ -14,6 +14,8 @@ compatibility shims.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
 ### Added
 
 - **Tests:** `MCP_TEST_FILTER=<text>` runs only the test cases whose name
@@ -130,5 +132,6 @@ First public release.
 - **Platforms:** CI on Linux (GCC, plus AddressSanitizer and
   UndefinedBehaviorSanitizer), macOS (Apple Clang) and Windows (MSVC).
 
-[Unreleased]: https://github.com/nettomation/asio-full-mcp/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/nettomation/asio-full-mcp/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/nettomation/asio-full-mcp/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nettomation/asio-full-mcp/releases/tag/v0.1.0
