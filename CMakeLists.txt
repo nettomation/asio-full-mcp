@@ -232,6 +232,7 @@ add_library(mcp_core OBJECT
     src/dispatcher.cpp
     src/rpc_session.cpp
     src/mcp_auth.cpp
+    src/static_files.cpp
     src/host_validation.cpp
     src/run_server.cpp
     src/oauth/server.cpp
@@ -395,6 +396,7 @@ add_executable(mcp_server_tests
     tests/core/test_rate_limiter.cpp
     tests/core/test_http_routes.cpp
     tests/core/test_http_response.cpp
+    tests/core/test_static_files.cpp
     tests/core/test_mcp_auth.cpp
     tests/core/test_integration_http.cpp
     tests/core/test_integration_ws.cpp

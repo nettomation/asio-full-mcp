@@ -28,6 +28,7 @@ asio-full-mcp/
 │   ├── completion.hpp              # CompletionHandler, complete_from(): argument suggestions (completion/complete)
 │   ├── http_routes.hpp             # HttpRouteRegistry: plain HTTP pages served by plugins
 │   ├── http_response.hpp           # response builders + security headers (transport, OAuth, pages)
+│   ├── static_files.hpp            # register_static_dir(): files from a folder on disk (MCP_STATIC_DIR)
 │   ├── mcp_auth.hpp                # optional OAuth protection of /mcp: 401 challenge + resource metadata
 │   ├── host_validation.hpp         # HostValidation: DNS-rebinding protection settings (McpServerState member)
 │   ├── oauth_provider.hpp          # sign-in for a plugin: OAuthProvider, enable_oauth_server(), signed_in_subject()
@@ -59,6 +60,7 @@ asio-full-mcp/
 │   ├── run_server.cpp              # CLI flags -> ServerOptions, io_context + worker threads, signal handling
 │   ├── server_state.cpp            # build_default_server(): runs the registered plugins; server identity
 │   ├── mcp_auth.cpp                # /mcp bearer-token check + resource metadata
+│   ├── static_files.cpp            # static files: path guard, content types, ETag/304, small file cache
 │   ├── host_validation.hpp/.cpp    # Host/Origin checks (DNS rebinding), MCP_ALLOWED_HOSTS, rejection log
 │   ├── dispatcher.hpp/.cpp         # JSON-RPC method routing (initialize, tools/call, ...)
 │   ├── protocol_version.hpp        # supported MCP revisions + version negotiation
@@ -164,6 +166,7 @@ WebSocket connections take the same path up to the upgrade in
 | `include/asio_full_mcp/resource_registry.hpp` | Static resources and `{var}` URI templates (e.g. `logs://service/{service_name}`), `ResourceContent` (text or blob). |
 | `include/asio_full_mcp/prompt_registry.hpp` | Named prompt templates with typed arguments; the handler returns role-tagged messages. |
 | `include/asio_full_mcp/http_routes.hpp` | `HttpRouteRegistry`: plugins register an `HttpRouteDefinition` (path such as `/`, handler that returns a complete HTTP response, `listed`) with `register_route()`. Also `safe_host()` for building URLs from the client-controlled Host header, `static_content_route()` and `endpoint_not_found()` (the 404 listing the paths). |
+| `include/asio_full_mcp/static_files.hpp`, `src/static_files.cpp` | Static files from a folder on disk: `register_static_dir()` mounts a folder at a prefix route, `run_server()` mounts `MCP_STATIC_DIR`; the path guard (`static_relative_path()`), content types, ETag/304 and the in-memory cache. See [Static files](static-files.md). |
 | `include/asio_full_mcp/http_response.hpp`, `src/transport/http_response.cpp` | Every HTTP response starts here: `text_response()`, `json_response()` (with a `Caching` policy), `method_not_allowed()` (405 + `Allow`), `redirect()`, `set_security_headers()` (no caching, framing, sniffing or Referer; CSP). Sets the `Server` header; used by the transport, the OAuth server, `/stats` and plugin pages. |
 | `include/asio_full_mcp/mcp_auth.hpp`, `src/mcp_auth.cpp` | Optional bearer-token protection of `/mcp` (OAuth 2.0 resource server). Off until a plugin calls `enable_mcp_auth()` (directly, or through `enable_oauth_server()`); then requests without a valid token get `401` + `WWW-Authenticate`, and the RFC 9728 metadata is served. See [Protecting /mcp with OAuth](extending.md#protecting-mcp-with-oauth). |
 | `include/asio_full_mcp/oauth_provider.hpp`, `src/oauth/server.cpp` | Sign-in for a plugin (the API of the core OAuth 2.1 authorization server): `OAuthProvider` (scope, form fields `SignInField`, `verify()`, page texts `SignInTexts`, optional `DemoSignIn`), `enable_oauth_server()` (adds `/.well-known/oauth-authorization-server`, `/register`, `/authorize`, `/token` and calls `enable_mcp_auth()`), `signed_in_subject(ctx)` for tool handlers, `subject_from_access_token()`, `now_seconds()`. See [Adding sign-in (OAuth) to a plugin](extending.md#adding-sign-in-oauth-to-a-plugin). |

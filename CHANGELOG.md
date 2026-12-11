@@ -23,6 +23,24 @@ compatibility shims.
   without calling the tool. Without middleware nothing changes. New example
   plugin `call_log` (with `CALL_LOG=1`: logs each tool call's name and
   duration to stderr). See docs/extending.md, "Tool-call middleware".
+- **Static files from a folder on disk (opt-in):** `MCP_STATIC_DIR=<folder>`
+  (mounted at `MCP_STATIC_PREFIX`, default `/` as a catch-all) or
+  `asio_full_mcp::register_static_dir(state.http_routes, "/assets/*", folder,
+  options)` from a plugin, several folders at different prefixes. Exact routes,
+  longer prefixes, `/mcp` and the OAuth/well-known endpoints still win.
+  Traversal, dotfiles, encoded separators, NUL, drive letters and symlinks out
+  of the folder are refused (canonical path must stay below the folder);
+  GET/HEAD only, `index.html` for directories, no listings, content type by
+  extension with `nosniff`, weak ETag + `Last-Modified` with `304`,
+  configurable `Cache-Control`, small in-memory cache, size cap
+  (`MCP_STATIC_MAX_AGE`, `MCP_STATIC_MAX_FILE_BYTES`, `MCP_STATIC_CACHE_BYTES`).
+  The example server has a tiny `www/` folder. See docs/static-files.md.
+
+### Fixed
+
+- `HEAD` requests to plugin routes no longer get the GET body written after
+  the headers (the transport now sends the headers, including
+  `Content-Length`, without the body).
 
 ## [0.2.0] - 2026-12-11
 

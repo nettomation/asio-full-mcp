@@ -63,6 +63,11 @@ Read once at startup. Unset or invalid values mean the default.
 | `MCP_READ_TIMEOUT_SECONDS` | `60` | Deadline for receiving each HTTP request; also the keep-alive idle limit. |
 | `MCP_SSE_KEEPALIVE_SECONDS` | `25` | Idle interval after which an open event stream (`GET /mcp`, a `subscriptions/listen` stream, a tool call waiting for the user) sends `: keepalive`, so proxies don't drop it (Cloudflare: ~100 s). |
 | `MCP_DISABLE_WEBSOCKET` | unset | `1` = refuse WebSocket upgrades (`404`), for deployments whose clients only use Streamable HTTP. |
+| `MCP_STATIC_DIR` | unset | Folder whose files are served over HTTP (not in `--stdio` mode), see [Static files](static-files.md). The server refuses to start if it is not a directory. |
+| `MCP_STATIC_PREFIX` | `/` | Where `MCP_STATIC_DIR` is mounted: `/` = catch-all for every path no other route serves, `/assets` = only below `/assets/`. `/mcp`, OAuth and `/.well-known/...` endpoints always win. |
+| `MCP_STATIC_MAX_AGE` | unset | Seconds; sets `Cache-Control: public, max-age=N` on static files. Unset = `no-cache` (browsers revalidate each time, answered with `304` while the file is unchanged). |
+| `MCP_STATIC_MAX_FILE_BYTES` | `8388608` | Static files bigger than this (8 MB) are not served (`404`, one log line). Files are read in one piece on the I/O thread. |
+| `MCP_STATIC_CACHE_BYTES` | `8388608` | Memory for cached static files (files up to 1 MB each); `0` = read every request from disk. |
 | `MCP_DISABLED_PLUGINS` | unset | Comma-separated plugin names to skip (see [Bundled plugins](extending.md#bundled-plugins) for the names). |
 | `MCP_OAUTH_TOKEN_KEY` | required with a sign-in plugin | 64 hex chars (32 bytes) AES-256 key for the OAuth server's client ids, codes and tokens (`oauth/crypto.hpp`). Changing it signs everyone out. |
 | `MCP_OAUTH_LOGIN_MAX_ATTEMPTS` | `5` | Sign-in POSTs (`/authorize`) per client per window. |

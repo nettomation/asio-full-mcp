@@ -137,3 +137,23 @@ reached the proxy over plain HTTP is redirected to `https://` (`GET`/`HEAD`,
 `301`) or refused (`403`), and rate limits use the real client IP. Set
 `MCP_ALLOWED_HOSTS` to the public host name, or every request is refused
 with `403 Host not allowed` ([Security](#security-dns-rebinding-protection)).
+
+## Static files from disk
+
+A folder served with `MCP_STATIC_DIR` or `register_static_dir()` is public:
+everyone who can reach the server can read every file in it (DNS-rebinding
+protection still applies, OAuth does not). Put only files meant for the web
+there. The server refuses with `404`:
+
+- `..`, `.` and every other path segment starting with `.` (`.git`, `.env`,
+  `.well-known`), also when percent-encoded (`%2e%2e/`, `..%2f`);
+- NUL and control characters, `\` (also `%5c`), `:` (drive letters, NTFS
+  alternate data streams) and absolute paths (`%2Fetc/passwd`);
+- a path whose canonical form (`std::filesystem::weakly_canonical`, which
+  resolves symlinks) is not below the canonical folder: a symlink inside the
+  folder that points outside it is not followed (there is no option to
+  allow it), one pointing to another file inside the folder works;
+- anything but a regular file; a directory serves its `index.html`, never a
+  listing.
+
+Details in [Static files](static-files.md#security-model).

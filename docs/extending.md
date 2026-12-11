@@ -327,6 +327,11 @@ Besides `req`, `peer` and `tls` the handler gets:
 | `r.subpath` | for a prefix route the raw rest after the prefix (`x/y` for `/api/x/y`, empty for `/api` and `/api/`); empty for exact routes. Not decoded and may contain `..`: check it before using it as a file name |
 | `r.query` | `QueryParams`, parsed once per request: `get(name)` (first value, `std::optional`), `all(name)`, `contains(name)`, `items()`. Values are percent-decoded, `+` is a space, `?flag` has an empty value, a malformed escape (`%zz`) is kept literally |
 
+**Files from a folder.** `asio_full_mcp::register_static_dir(state.http_routes,
+"/assets/*", folder)` (`asio_full_mcp/static_files.hpp`) serves a folder on disk
+through a prefix route, with the path checks, content types and caching
+headers done for you; see [Static files](static-files.md).
+
 `examples/example_server/plugins/echo_page_plugin.cpp` registers `/echo/*`:
 `curl 'http://127.0.0.1:8080/echo/a/b?name=Jane+Doe'` answers with the
 subpath `a/b` and `Hello, Jane Doe!`, both HTML-escaped (they come from the
