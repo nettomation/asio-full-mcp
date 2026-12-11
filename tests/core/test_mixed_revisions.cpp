@@ -7,6 +7,7 @@
 #include "subscriptions.hpp"
 #include "transport/http_transport.hpp"
 
+#include <algorithm>
 #include <deque>
 #include <thread>
 
@@ -362,6 +363,54 @@ TEST_CASE("Mixed revisions/HTTP: one list change and one resource update reach t
         REQUIRE(c.received.find("test://mixed/other") == std::string::npos);
         REQUIRE_EQ(count(got, "notifications/prompts/list_changed"), i == 0 ? 1 : 0);
     }
+}
+
+TEST_CASE("Mixed revisions/HTTP: a ToolHandle switch from another thread reaches both streams once per real change") {
+    Server server;
+    ToolHandle handle = server.state->tools.register_tool({
+        .name = "switched",
+        .description = "Switched off and on through its handle",
+        .input_schema = {{"type", "object"}, {"properties", json::object()}},
+        .handler = [](const json&, const ToolContext&) -> net::awaitable<json> {
+            co_return ToolRegistry::make_text_result("on");
+        }});
+    const std::string sid = legacy_initialize(server, json::object());
+    Connection legacy_stream(server.port());
+    legacy_stream.get_stream(sid);
+    legacy_stream.read_until("\r\n\r\n");
+    Connection listen(server.port());
+    listen.post_modern(rpc("L", "subscriptions/listen",
+                           {{"_meta", modern_meta()}, {"notifications", {{"toolsListChanged", true}}}}));
+    listen.read_until("notifications/subscriptions/acknowledged");
+    REQUIRE(server.eventually([&] { return server.state->notifications.subscriber_count() == 2; }));
+
+    // This (test) thread is not the server's io thread.
+    REQUIRE(handle.disable());
+    REQUIRE_FALSE(handle.disable());  // no change: no notification
+    for (Connection* c : {&legacy_stream, &listen}) c->read_until("tools/list_changed");
+    auto names = [&](const std::string& raw) {
+        std::vector<std::string> out;
+        const json listed = messages_in(raw).at(0)["result"]["tools"];  // a copy: the vector is a temporary
+        for (const auto& t : listed) out.push_back(t.at("name").get<std::string>());
+        REQUIRE(!out.empty());
+        return out;
+    };
+    auto has = [](const std::vector<std::string>& v, const std::string& n) {
+        return std::find(v.begin(), v.end(), n) != v.end();
+    };
+    REQUIRE_FALSE(has(names(legacy_roundtrip(server, rpc(3, "tools/list"), sid)), "switched"));
+    REQUIRE_FALSE(has(names(modern_roundtrip(server, rpc(4, "tools/list", {{"_meta", modern_meta()}}))), "switched"));
+    json refused = messages_in(legacy_roundtrip(server, tool_call(5, "switched"), sid)).at(0);
+    REQUIRE_EQ(refused["error"]["code"].get<int>(), -32602);
+
+    REQUIRE(handle.enable());  // marker: everything up to it is counted
+    for (Connection* c : {&legacy_stream, &listen}) {
+        c->read_until_count("tools/list_changed", 2);
+        int n = 0;
+        for (const auto& m : messages_in(c->received)) n += m.value("method", "") == "notifications/tools/list_changed";
+        REQUIRE_EQ(n, 2);
+    }
+    REQUIRE(has(names(legacy_roundtrip(server, rpc(6, "tools/list"), sid)), "switched"));
 }
 
 TEST_CASE("Mixed revisions/HTTP: log messages follow each revision's rule; no cross-talk") {

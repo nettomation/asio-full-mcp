@@ -16,6 +16,15 @@ compatibility shims.
 
 ### Added
 
+- **Tools on and off at runtime:** `register_tool()` now returns a
+  `ToolHandle` (`name()`, `enabled()`, `enable()`, `disable()`, `remove()`)
+  that switches the tool for the whole server, from any thread. A disabled
+  tool is missing from `tools/list` and `tools/call` answers `-32602 Unknown
+  tool`, like a name never registered; calls already running finish. Each
+  real change sends one `notifications/tools/list_changed`, no-ops send
+  none. Code that ignores the return value compiles unchanged. New example
+  plugin `feature_switch` (with `FEATURE_SWITCH_DEMO=1`). See
+  docs/extending.md, "Enabling, disabling and removing tools at runtime".
 - **Tool-call middleware (opt-in):** `state.tools.add_middleware(
   [](ToolCallInfo call, const ToolContext& ctx, ToolNext next) -> net::awaitable<json> {...})`
   wraps every tool call (first added = outermost). It runs after the
@@ -35,6 +44,14 @@ compatibility shims.
   configurable `Cache-Control`, small in-memory cache, size cap
   (`MCP_STATIC_MAX_AGE`, `MCP_STATIC_MAX_FILE_BYTES`, `MCP_STATIC_CACHE_BYTES`).
   The example server has a tiny `www/` folder. See docs/static-files.md.
+
+### Changed
+
+- `ToolRegistry::find_tool()` returns `std::shared_ptr<const ToolDefinition>`
+  (was `const ToolDefinition*`), so a tool removed during a call stays alive
+  until the call ends; `auto t = state.tools.find_tool(...)` works with both.
+  `ToolRegistry` is now thread-safe (the resource and prompt registries are
+  not).
 
 ### Fixed
 

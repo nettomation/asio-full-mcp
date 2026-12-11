@@ -149,7 +149,7 @@ std::variant<RequestContext, json> check_mcp_request(const json& req, const McpS
     if (json_string_or(req, "method") == "tools/call") {
         auto params = req.find("params");
         if (params != req.end() && params->is_object()) {
-            if (const ToolDefinition* tool = state.tools.find_tool(json_string_or(*params, "name"))) {
+            if (auto tool = state.tools.find_tool(json_string_or(*params, "name"))) {
                 json missing = missing_client_capabilities(tool->required_client_capabilities,
                                                            request.client_capabilities);
                 if (!missing.empty()) return missing_required_client_capability_error(id, missing);
@@ -389,7 +389,7 @@ static net::awaitable<json> dispatch_mcp_request_impl(
         }
 
         std::string tool_name = json_string_or(req["params"], "name");
-        const ToolDefinition* tool = state.tools.find_tool(tool_name);
+        auto tool = state.tools.find_tool(tool_name);
         if (!tool) {
             co_return make_rpc_error(id, -32602, "Unknown tool: " + tool_name);
         }

@@ -22,7 +22,7 @@ TEST_CASE("ToolRegistry register_tool makes it findable and listed") {
         }
     });
 
-    const ToolDefinition* def = reg.find_tool("echo");
+    auto def = reg.find_tool("echo");
     REQUIRE(def != nullptr);
     REQUIRE_EQ(def->name, std::string("echo"));
 
