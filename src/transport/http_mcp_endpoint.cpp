@@ -364,7 +364,7 @@ static net::awaitable<bool> handle_stateless_post(AsyncStream& stream, const htt
         co_return co_await handle_listen_post(stream, req, rpc_req, state, keep_alive);
     }
     if (method == "tools/call" && rpc_req.contains("params") && rpc_req["params"].is_object()) {
-        const ToolDefinition* tool = state.tools.find_tool(json_string_or(rpc_req["params"], "name"));
+        auto tool = state.tools.find_tool(json_string_or(rpc_req["params"], "name"));
         const bool streams = tool && tool->streams_progress && progress_token_of(rpc_req);
         if (tool && (streams || may_log)) {
             co_return co_await handle_tool_call(stream, req, rpc_req, state, keep_alive, "", bearer_token,
@@ -449,7 +449,7 @@ net::awaitable<bool> handle_mcp_post(AsyncStream& stream, const http::request<ht
     // an event stream.
     if (method == "tools/call" && rpc_req.contains("params") && rpc_req["params"].is_object() &&
         rpc_req.contains("id") && !rpc_req["id"].is_null()) {
-        const ToolDefinition* tool = state.tools.find_tool(json_string_or(rpc_req["params"], "name"));
+        auto tool = state.tools.find_tool(json_string_or(rpc_req["params"], "name"));
         const bool may_elicit = state.session_tracking_enabled && session_can_elicit(state, session_id);
         const bool may_request = state.session_tracking_enabled && session_can_request(state, session_id);
         const bool streams = tool && tool->streams_progress && progress_token_of(rpc_req).has_value();

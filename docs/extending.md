@@ -174,6 +174,60 @@ read-only, destructive, not idempotent, open world), so mark read-only tools. Na
 five `ToolAnnotations` fields in declaration order: they have no default, so
 with `-Wextra` GCC warns about skipped ones.
 
+### Enabling, disabling and removing tools at runtime
+
+`register_tool()` returns a `ToolHandle`. Keep it when a tool should come
+and go while the server runs (a feature switch, maintenance, a plugin whose
+backend went away); ignoring it is fine otherwise. From
+`examples/example_server/plugins/feature_switch_plugin.cpp` (active with
+`FEATURE_SWITCH_DEMO=1`):
+
+<!-- snippet: examples/example_server/plugins/feature_switch_plugin.cpp -->
+```cpp
+    ToolHandle beta = state.tools.register_tool({
+        .name = "beta_report",
+        .description = "A feature that can be switched off at runtime",
+        .input_schema = {{"type", "object"}, {"properties", json::object()}},
+        .handler = [](const json&, const ToolContext&) -> net::awaitable<json> {
+            co_return ToolRegistry::make_text_result("Beta report: all good.");
+        }
+    });
+```
+
+and later, e.g. from another tool's handler or a timer:
+
+```cpp
+beta.disable();  // gone from tools/list; tools/call answers like an unknown tool
+beta.enable();   // back, at its old place in tools/list
+beta.remove();   // unregistered; the name can be registered again
+```
+
+- **Server-wide:** every client sees the same tool set. There is no
+  per-session or per-user visibility; a tool only some users may run stays
+  enabled and answers the others with an error result
+  (`ToolRegistry::make_text_result("...", true)`).
+- **Disabled** tools are missing from `tools/list`, and `tools/call` gets
+  the same error as a name that was never registered: JSON-RPC `-32602`,
+  `Unknown tool: <name>`.
+- **Notifications:** each change of the visible tool set sends one
+  `notifications/tools/list_changed` to every client listening for it (the
+  session's `GET /mcp` stream, stdio and WebSocket connections, 2026-07-28
+  `subscriptions/listen` streams with `toolsListChanged`); the server always
+  advertises `tools.listChanged`. Calls that change nothing (`disable()` on
+  a disabled tool, `remove()` of a disabled tool) send nothing.
+- **Return values:** `enable()`, `disable()` and `remove()` return `true`
+  when they changed something. `enabled()` tells whether the tool is
+  registered and enabled. A handle whose tool was removed, or replaced by a
+  new `register_tool()` with the same name (that one has its own handle),
+  or whose server is gone, does nothing and returns `false`.
+- **Threads:** the handle and `register_tool()`/`remove_tool()` are
+  thread-safe; call them from any thread. `tools/list` and each tool lookup
+  see one consistent state. A call that is already running when its tool is
+  disabled or removed finishes normally; only new calls are refused.
+- **Statistics** (`/stats`) keep the counts of a removed tool under its name.
+- The handle is a small copyable value (a weak reference): it never keeps
+  the server alive.
+
 ## Tool-call middleware
 
 Behaviour that every tool should share (logging, timing, counting, access
@@ -634,10 +688,12 @@ checked when the stream is opened, like `GET /mcp`; a stream outlives the
 token's expiry. Progress and log messages stay on the stream of the
 request they belong to.
 
-Registries are **not thread-safe**. Plugins register at startup, before any
-worker thread runs, which is safe. Changing a registry later (e.g.
-`remove_tool` from a tool handler) is only safe with `--threads 1`; with
-more threads, add locking to the registries first.
+The tool registry is thread-safe: tools can be registered, removed,
+enabled and disabled from any thread at any time (see "Enabling, disabling
+and removing tools at runtime"). The resource and prompt registries are
+**not thread-safe**. Plugins register at startup, before any worker thread
+runs, which is safe. Changing them later is only safe with `--threads 1`;
+with more threads, add locking to those registries first.
 
 ## Bundled plugins
 
@@ -650,6 +706,7 @@ ignored.
 | `examples/example_server/plugins/multiply_tool_plugin.cpp` | `multiply` | `multiply` tool (smallest example; typed arguments) |
 | `examples/example_server/plugins/slow_countdown_tool_plugin.cpp` | `slow_countdown` | `slow_countdown` tool (progress streaming) |
 | `examples/example_server/plugins/greet_me_tool_plugin.cpp` | `greet_me` | `greet_me` tool (asks the user for their name: elicitation) |
+| `examples/example_server/plugins/feature_switch_plugin.cpp` | `feature_switch` | Only with `FEATURE_SWITCH_DEMO=1`: `beta_report` tool and `set_beta_report` tool that switches it off and on (`ToolHandle`) |
 | `examples/example_server/plugins/echo_page_plugin.cpp` | `echo_page` | HTTP prefix route `/echo/*`: shows the subpath and the `name` query parameter |
 | `examples/example_server/plugins/oauth_demo_plugin.cpp` | `oauth_demo` | Only with `MCP_EXAMPLE_OAUTH_PASSWORD`: sign-in (OAuth) with a demo login, `whoami` tool; protects `/mcp` |
 | `examples/example_server/plugins/server_resources_plugin.cpp` | `server_resources` | `config://server/settings`, `status://system/uptime` |

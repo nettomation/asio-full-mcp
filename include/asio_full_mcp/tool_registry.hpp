@@ -8,7 +8,11 @@
 #include "request_context.hpp"
 #include "shutdown_coordinator.hpp"
 
+#include <algorithm>
 #include <atomic>
+#include <cstdint>
+#include <memory>
+#include <mutex>
 #include <stdexcept>
 
 // ============================================================================
@@ -19,7 +23,8 @@
 // client capabilities). MissingRequiredClientCapability: thrown by a handler
 // that needs a capability the client did not declare.
 // ToolRegistry: the registered tools; changes fire list_changed.
-// Not thread-safe: register at startup (see docs/extending.md).
+// Thread-safe. register_tool() returns a ToolHandle to enable, disable or
+// remove the tool at runtime.
 // ToolMiddleware: optional code around every tool call (add_middleware()).
 // ToolContext: what a handler gets about the current call - request id,
 // shutdown flag, report_progress(), questions to the client (elicit(),
@@ -333,40 +338,147 @@ using ToolMiddleware = std::function<net::awaitable<json>(ToolCallInfo call, con
 
 inline const std::string& ToolCallInfo::name() const { return tool->name; }
 
+class ToolRegistry;
+
+// ---------------------------------------------------------------------------
+// ToolHandle: what register_tool() returns, to switch that tool off and on
+// at runtime for the whole server (feature switches, maintenance, a plugin
+// whose backend went away):
+//
+//   ToolHandle report = state.tools.register_tool({...});
+//   report.disable();  // gone from tools/list; tools/call = "Unknown tool"
+//   report.enable();   // back
+//   report.remove();   // unregistered; the name may be registered again
+//
+// - Server-wide: every session sees the same tool set. A tool that only
+//   some users may run stays enabled and answers the others with an
+//   isError result.
+// - Every change of the visible tool set sends
+//   notifications/tools/list_changed to all subscribed clients; calls that
+//   change nothing (disable() on a disabled tool) send nothing.
+// - enable(), disable() and remove() return true when they changed
+//   something. A handle whose tool was removed or registered again under the
+//   same name (that registration has its own handle), whose registry is
+//   gone, or a default-constructed one, does nothing and returns false.
+// - Thread-safe: callable from any thread (a timer, another tool's handler).
+//   Calls already running finish normally; only new calls see the change.
+// - Cheap to copy (a weak reference); never keeps the registry alive.
+// ---------------------------------------------------------------------------
+class ToolHandle {
+public:
+    ToolHandle() = default;
+
+    const std::string& name() const noexcept { return name_; }
+    // Registered (by this registration) and enabled.
+    bool enabled() const;
+    bool enable() const { return set_enabled(true); }
+    bool disable() const { return set_enabled(false); }
+    bool remove() const;
+
+private:
+    friend class ToolRegistry;
+    struct Core;
+    ToolHandle(std::weak_ptr<Core> core, std::string name, std::uint64_t id)
+        : core_(std::move(core)), name_(std::move(name)), id_(id) {}
+    bool set_enabled(bool on) const;
+
+    std::weak_ptr<Core> core_;
+    std::string name_;
+    std::uint64_t id_ = 0;
+};
+
+// The registry's tool set, shared with the handles (weakly) so a handle
+// outliving the registry finds nothing instead of dangling.
+struct ToolHandle::Core {
+    struct Entry {
+        std::shared_ptr<const ToolDefinition> def;
+        std::uint64_t id = 0;  // which register_tool() call
+        bool enabled = true;
+    };
+
+    std::mutex mutex;
+    std::vector<std::string> order;
+    std::unordered_map<std::string, Entry> tools;
+    std::uint64_t next_id = 1;
+    std::function<void()> on_changed;
+
+    // Outside the lock, so the callback may read the registry.
+    void notify_changed() {
+        std::function<void()> cb;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            cb = on_changed;
+        }
+        if (cb) cb();
+    }
+
+    // id 0: any registration of `name`.
+    bool remove(const std::string& name, std::uint64_t id) {
+        bool was_visible = false;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            auto it = tools.find(name);
+            if (it == tools.end() || (id != 0 && it->second.id != id)) return false;
+            was_visible = it->second.enabled;
+            tools.erase(it);
+            order.erase(std::remove(order.begin(), order.end(), name), order.end());
+        }
+        if (was_visible) notify_changed();
+        return true;
+    }
+};
+
+// The registered tools. Thread-safe: tools can be registered, removed,
+// enabled and disabled from any thread while calls run; tools/list and the
+// lookup for tools/call each see one consistent state. Middleware is added
+// at startup only (see above).
 class ToolRegistry {
 public:
     using ChangeCallback = std::function<void()>;
 
-    // Installs a callback invoked after the tool set changes (register or
-    // remove). Used to emit notifications/tools/list_changed.
+    ToolRegistry() = default;
+    ToolRegistry(const ToolRegistry&) = delete;
+    ToolRegistry& operator=(const ToolRegistry&) = delete;
+
+    // Installs a callback invoked after the visible tool set changes
+    // (register, remove, enable, disable). Used to emit
+    // notifications/tools/list_changed. Called without the registry's lock
+    // held, on the thread that made the change.
     void set_change_callback(ChangeCallback cb) {
-        on_changed_ = std::move(cb);
+        std::lock_guard<std::mutex> lock(core_->mutex);
+        core_->on_changed = std::move(cb);
     }
 
-    void register_tool(ToolDefinition def) {
+    // Registers (or replaces) a tool, enabled. Ignoring the returned handle
+    // is fine: the tool stays registered.
+    ToolHandle register_tool(ToolDefinition def) {
         std::string name = def.name;
-        if (tools_.find(name) == tools_.end()) {
-            order_.push_back(name);
+        std::uint64_t id = 0;
+        {
+            std::lock_guard<std::mutex> lock(core_->mutex);
+            id = core_->next_id++;
+            auto it = core_->tools.find(name);
+            if (it == core_->tools.end()) core_->order.push_back(name);
+            core_->tools[name] = Core::Entry{std::make_shared<const ToolDefinition>(std::move(def)), id, true};
         }
-        tools_[std::move(name)] = std::move(def);
-        notify_changed();
+        core_->notify_changed();
+        return ToolHandle(core_, std::move(name), id);
     }
 
-    // Removes a previously registered tool by name. Returns true if a tool
-    // was actually removed.
+    // Removes a previously registered tool by name (enabled or not). Returns
+    // true if a tool was actually removed.
     bool remove_tool(const std::string& name) {
-        if (tools_.erase(name) == 0) {
-            return false;
-        }
-        order_.erase(std::remove(order_.begin(), order_.end(), name), order_.end());
-        notify_changed();
-        return true;
+        return core_->remove(name, 0);
     }
 
-
-    const ToolDefinition* find_tool(const std::string& name) const {
-        auto it = tools_.find(name);
-        return (it != tools_.end()) ? &it->second : nullptr;
+    // The enabled tool with this name, or null. The definition stays valid
+    // as long as the returned pointer is held, even if the tool is removed
+    // meanwhile (a running call finishes normally).
+    std::shared_ptr<const ToolDefinition> find_tool(const std::string& name) const {
+        std::lock_guard<std::mutex> lock(core_->mutex);
+        auto it = core_->tools.find(name);
+        if (it == core_->tools.end() || !it->second.enabled) return nullptr;
+        return it->second.def;
     }
 
     // Adds a middleware around every tool call (see ToolMiddleware above).
@@ -389,17 +501,26 @@ public:
         co_return co_await run_chain(0, ToolCallInfo{&tool, std::move(args)}, ctx);
     }
 
+    // The enabled tools, in registration order.
     json list_tools_json() const {
+        std::vector<std::shared_ptr<const ToolDefinition>> defs;
+        {
+            std::lock_guard<std::mutex> lock(core_->mutex);
+            defs.reserve(core_->order.size());
+            for (const auto& name : core_->order) {
+                const auto& entry = core_->tools.at(name);
+                if (entry.enabled) defs.push_back(entry.def);
+            }
+        }
         json arr = json::array();
-        for (const auto& name : order_) {
-            const auto& def = tools_.at(name);
+        for (const auto& def : defs) {
             json tool = {
-                {"name", def.name},
-                {"description", def.description},
-                {"inputSchema", def.input_schema}
+                {"name", def->name},
+                {"description", def->description},
+                {"inputSchema", def->input_schema}
             };
-            if (!def.annotations.title.empty()) tool["title"] = def.annotations.title;  // spec 2025-06-18+
-            if (json a = def.annotations.to_json(); !a.empty()) tool["annotations"] = std::move(a);
+            if (!def->annotations.title.empty()) tool["title"] = def->annotations.title;  // spec 2025-06-18+
+            if (json a = def->annotations.to_json(); !a.empty()) tool["annotations"] = std::move(a);
             arr.push_back(std::move(tool));
         }
         return arr;
@@ -418,9 +539,7 @@ public:
     }
 
 private:
-    void notify_changed() const {
-        if (on_changed_) on_changed_();
-    }
+    using Core = ToolHandle::Core;
 
     // Arguments by value: the frame outlives the caller's temporaries.
     net::awaitable<json> run_chain(std::size_t index, ToolCallInfo call, const ToolContext& ctx) const {
@@ -431,10 +550,33 @@ private:
         co_return co_await middleware_[index](std::move(call), ctx, std::move(next));
     }
 
-    std::vector<std::string> order_;
-    std::unordered_map<std::string, ToolDefinition> tools_;
-    ChangeCallback on_changed_;
+    std::shared_ptr<Core> core_ = std::make_shared<Core>();
     std::vector<ToolMiddleware> middleware_;
     mutable std::atomic<bool> called_{false};
 };
 
+inline bool ToolHandle::enabled() const {
+    auto core = core_.lock();
+    if (!core) return false;
+    std::lock_guard<std::mutex> lock(core->mutex);
+    auto it = core->tools.find(name_);
+    return it != core->tools.end() && it->second.id == id_ && it->second.enabled;
+}
+
+inline bool ToolHandle::set_enabled(bool on) const {
+    auto core = core_.lock();
+    if (!core) return false;
+    {
+        std::lock_guard<std::mutex> lock(core->mutex);
+        auto it = core->tools.find(name_);
+        if (it == core->tools.end() || it->second.id != id_ || it->second.enabled == on) return false;
+        it->second.enabled = on;
+    }
+    core->notify_changed();
+    return true;
+}
+
+inline bool ToolHandle::remove() const {
+    auto core = core_.lock();
+    return core && core->remove(name_, id_);
+}
