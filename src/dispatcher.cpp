@@ -425,7 +425,7 @@ static net::awaitable<json> dispatch_mcp_request_impl(
         ToolContext ctx(id, state.shutdown, std::move(progress_cb), session_id, bearer_token,
                         std::move(elicit_cb), std::move(request), std::move(log_cb), std::move(input_cb),
                         std::move(client_request_cb));
-        json result = co_await tool->handler(args, ctx);
+        json result = co_await state.tools.call_tool(*tool, std::move(args), ctx);
         if (round && !round->pending.empty()) {
             // The tool returned without acting (questions still open): its
             // result is replaced by the questions.
