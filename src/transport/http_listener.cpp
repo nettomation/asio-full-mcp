@@ -21,7 +21,7 @@ static net::awaitable<void> handle_plain_http_session(tcp::socket socket, McpSer
         beast::error_code ec;
         stream.socket().cancel(ec);
         stream.socket().close(ec);
-    });
+    }, co_await net::this_coro::executor);
 
     bool handed_off = false;
     try {
@@ -57,7 +57,7 @@ static net::awaitable<void> handle_tls_http_session(
         beast::error_code ec;
         beast::get_lowest_layer(stream).socket().cancel(ec);
         beast::get_lowest_layer(stream).socket().close(ec);
-    });
+    }, co_await net::this_coro::executor);
 
     bool handed_off = false;
     try {

@@ -26,7 +26,7 @@ static net::awaitable<void> accept_and_run(
             beast::error_code ec;
             beast::get_lowest_layer(ws).socket().cancel(ec);
             beast::get_lowest_layer(ws).socket().close(ec);
-        });
+        }, co_await net::this_coro::executor);
         try {
             co_await ws.async_accept(upgrade_req, net::use_awaitable);
             open = true;

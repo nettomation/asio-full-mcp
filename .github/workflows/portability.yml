@@ -123,7 +123,7 @@ jobs:
         run: |
           bin=$(find build -type f \( -name 'mcp_server_tests' -o -name 'mcp_server_tests.exe' \) | head -1)
           if [ -z "$bin" ]; then echo "::error::not built"; exit 1; fi
-          "$bin"
+          MCP_TEST_TRACE=1 "$bin"
       - name: Run mcp_conformance_tests
         if: ${{ !cancelled() }}
         timeout-minutes: 10
