@@ -64,6 +64,75 @@ The dispatcher validates arguments against the schema before the handler
 runs (`schema_validation.hpp`): missing or mistyped arguments come back to
 the model as `Invalid arguments: ...`.
 
+### Typed arguments
+
+Instead of reading `args` as JSON, a tool can take its arguments as a C++
+struct (opt-in; `#include "asio_full_mcp/typed_args.hpp"`). Describe the
+members once with `ASIO_FULL_MCP_ARGS` next to the struct (same namespace,
+namespace scope), then generate the schema with `schema_of<T>()` and wrap the
+handler with `typed_handler<T>()`, inside the usual `register_tool({...})`
+block. From `examples/example_server/plugins/multiply_tool_plugin.cpp`:
+
+<!-- snippet: examples/example_server/plugins/multiply_tool_plugin.cpp -->
+```cpp
+struct MultiplyArgs {
+    double a = 0;
+    double b = 0;
+};
+ASIO_FULL_MCP_ARGS(MultiplyArgs, (a, "First operand"), (b, "Second operand"))
+
+void register_multiply_tool(McpServerState& state) {
+    state.tools.register_tool({
+        .name = "multiply",
+        .description = "Multiplies two numbers immediately",
+        .input_schema = asio_full_mcp::schema_of<MultiplyArgs>(),
+        .handler = asio_full_mcp::typed_handler<MultiplyArgs>(
+            [](const MultiplyArgs& args, const ToolContext&) -> net::awaitable<json> {
+                co_return ToolRegistry::make_text_result(std::to_string(args.a * args.b));
+            }),
+```
+
+The generated schema is the one you would write by hand
+(`{"type":"object","properties":{"a":{"type":"number","description":"First operand"},...},"required":["a","b"]}`).
+
+- **Member types:** `bool` (boolean), integers (integer; unsigned ones get
+  `"minimum": 0`), floating point (number), `std::string`,
+  `std::optional<T>`, `std::vector<T>` (array) and nested structs described
+  the same way (object). Every member is required except `std::optional`
+  ones, which stay empty when the argument is absent or `null`.
+- **Constraints:** an entry may carry a third element, a schema whose keys
+  are added to the generated one:
+  `(steps, "Number of steps", asio_full_mcp::schema::integer().minimum(1).maximum(20))`.
+  An empty description (`(x, "")`) is left out.
+- **Boost.Describe:** a struct described with `BOOST_DESCRIBE_STRUCT`
+  (public members) works too, without descriptions.
+- **Errors:** the dispatcher checks the arguments against the schema first;
+  `typed_handler` then parses them into the struct and catches what the
+  schema check does not (array elements, the C++ type's integer range, a
+  hand-written schema that does not match the struct). Either way the model
+  gets the same kind of answer, a tool result with `isError: true` and
+  e.g. `Invalid arguments: 'weights[1]' must be a number.`, and the handler
+  is not called. Arguments that are not members are ignored (like the schema
+  check, which accepts extra arguments).
+- The handler may also take only `(const Args&)`. Streaming tools work the
+  same way (`ctx.report_progress(...)`).
+
+For hand-written schemas there is a small builder in
+`asio_full_mcp/schema.hpp` (every field required unless `.optional()`):
+
+```cpp
+namespace schema = asio_full_mcp::schema;
+.input_schema = schema::object({
+    schema::field("a", schema::number().description("First operand")),
+    schema::field("unit", schema::string().enum_({"C", "F"}).default_("C")).optional(),
+}),
+```
+
+Builders: `number()`, `integer()`, `string()`, `boolean()`, `array(items)`,
+`object(fields)`; modifiers: `description()`, `enum_()`, `minimum()`,
+`maximum()`, `default_()`. The result converts to `json`, so it also fits
+`ctx.elicit(message, schema)`.
+
 ### Required client capabilities
 
 A tool that can't work without a client capability (e.g. it asks the
@@ -520,7 +589,7 @@ ignored.
 
 | File | Plugin name | Registers |
 |---|---|---|
-| `examples/example_server/plugins/multiply_tool_plugin.cpp` | `multiply` | `multiply` tool (smallest example) |
+| `examples/example_server/plugins/multiply_tool_plugin.cpp` | `multiply` | `multiply` tool (smallest example; typed arguments) |
 | `examples/example_server/plugins/slow_countdown_tool_plugin.cpp` | `slow_countdown` | `slow_countdown` tool (progress streaming) |
 | `examples/example_server/plugins/greet_me_tool_plugin.cpp` | `greet_me` | `greet_me` tool (asks the user for their name: elicitation) |
 | `examples/example_server/plugins/echo_page_plugin.cpp` | `echo_page` | HTTP prefix route `/echo/*`: shows the subpath and the `name` query parameter |
