@@ -366,9 +366,12 @@ net::awaitable<void> run_message_loop(SessionScope& scope, const McpServerState&
 }
 
 SessionScope::SessionScope(McpServerState& state, std::string owned_session_id,
-                           ShutdownCoordinator::CancelCallback close_connection)
+                           ShutdownCoordinator::CancelCallback close_connection,
+                           net::any_io_executor close_executor)
     : state_(state), session_id_(std::move(owned_session_id)) {
-    if (close_connection) shutdown_id_ = state_.shutdown.register_session(std::move(close_connection));
+    if (close_connection) {
+        shutdown_id_ = state_.shutdown.register_session(std::move(close_connection), std::move(close_executor));
+    }
 }
 
 SessionScope::~SessionScope() {

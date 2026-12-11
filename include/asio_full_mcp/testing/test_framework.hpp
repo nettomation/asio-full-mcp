@@ -14,6 +14,8 @@
 // reports a pass/fail summary, exiting non-zero if anything failed.
 // ============================================================================
 
+#include <chrono>
+#include <cstdlib>
 #include <exception>
 #include <functional>
 #include <iostream>
@@ -44,10 +46,24 @@ public:
     // Returns the number of failed test cases.
     int run_all() const {
         int failures = 0;
+        const char* filter = std::getenv("MCP_TEST_FILTER");
+        // MCP_TEST_TRACE: each name on unbuffered stderr before the case
+        // runs, so a crash (which loses buffered stdout) names its case.
+        const bool trace = std::getenv("MCP_TEST_TRACE") != nullptr;
+        std::size_t run = 0;
         for (const auto& [name, fn] : tests_) {
+            if (filter && *filter && name.find(filter) == std::string::npos) continue;
+            ++run;
+            if (trace) std::cerr << "[RUN ] " << name << std::endl;
+            const auto started = std::chrono::steady_clock::now();
             try {
                 fn();
                 std::cout << "[PASS] " << name << "\n";
+                if (trace) {
+                    std::cerr << "[ OK ] " << std::chrono::duration_cast<std::chrono::milliseconds>(
+                                                  std::chrono::steady_clock::now() - started).count()
+                              << " ms" << std::endl;
+                }
             } catch (const AssertionFailure& af) {
                 std::cout << "[FAIL] " << name << " - " << af.message << "\n";
                 ++failures;
@@ -59,7 +75,7 @@ public:
                 ++failures;
             }
         }
-        std::cout << "\n" << (tests_.size() - failures) << "/" << tests_.size()
+        std::cout << "\n" << (run - failures) << "/" << run
                   << " test case(s) passed.\n";
         return failures;
     }

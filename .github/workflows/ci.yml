@@ -43,7 +43,7 @@ jobs:
         run: '! grep -n "warning:" build.log'
       - name: Tests
         run: |
-          env -i HOME="$HOME" PATH=/usr/bin:/bin ./build/mcp_server_tests
+          env -i HOME="$HOME" PATH=/usr/bin:/bin MCP_TEST_TRACE=1 ./build/mcp_server_tests
           env -i HOME="$HOME" PATH=/usr/bin:/bin ./build/mcp_conformance_tests
       - name: README snippets are copied from examples/standalone
         run: python3 .github/scripts/check_snippets.py README.md
@@ -79,7 +79,7 @@ jobs:
       - name: Tests
         run: |
           for tests in mcp_server_tests mcp_conformance_tests; do
-            env -i HOME="$HOME" PATH=/usr/bin:/bin \
+            env -i HOME="$HOME" PATH=/usr/bin:/bin MCP_TEST_TRACE=1 \
               ASAN_OPTIONS=detect_leaks=1:abort_on_error=1:strict_string_checks=1 \
               UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1 \
               ./build/$tests

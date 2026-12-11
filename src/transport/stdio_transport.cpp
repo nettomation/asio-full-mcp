@@ -30,7 +30,7 @@ net::awaitable<void> run_stdio_loop(McpServerState& state) {
                            boost::system::error_code ec;
                            stdin_stream.cancel(ec);
                            stdin_stream.close(ec);
-                       });
+                       }, executor);
 
     RpcSink send_line = make_serialized_sink(executor, [stdout_stream](std::string text) -> net::awaitable<void> {
         text += '\n';
@@ -152,7 +152,7 @@ net::awaitable<void> run_stdio_loop(McpServerState& state) {
     // a regular MCP session id so ToolContext::session_id() means the same on
     // every transport. Shutdown closes the channel, which ends read_line().
     SessionScope scope(state, state.sessions.create_session(std::string(kDefaultProtocolVersion), json::object()),
-                       [stdin_pipe]() { stdin_pipe->close(); });
+                       [stdin_pipe]() { stdin_pipe->close(); }, executor);
 
     RpcSink send_line = make_serialized_sink(executor, [out](std::string text) -> net::awaitable<void> {
         text += '\n';

@@ -4,6 +4,10 @@
 #include "asio_full_mcp/testing/test_framework.hpp"
 #include "asio_full_mcp/shutdown_coordinator.hpp"
 
+#include <boost/asio/io_context.hpp>
+#include <boost/asio/post.hpp>
+#include <boost/asio/strand.hpp>
+
 #include <atomic>
 #include <chrono>
 #include <thread>
@@ -111,4 +115,53 @@ TEST_CASE("ShutdownCoordinator close callback may unregister its own session") {
     sc.force_close_remaining();  // must not deadlock
     REQUIRE_EQ(calls, 1);
     REQUIRE_EQ(sc.active_count(), 0u);
+}
+
+// Regression: the test servers call force_close_remaining() from the main
+// thread, and run_server() from a timer handler outside the connection's
+// strand. The callbacks closed the connection's socket right there, while
+// its coroutine used the same socket on the io thread (Asio sockets are not
+// thread-safe): SIGSEGV in epoll_reactor::cancel_ops at teardown. A
+// callback registered with an executor must run on that executor.
+TEST_CASE("ShutdownCoordinator runs a close callback on the connection's executor") {
+    ShutdownCoordinator sc;
+    net::io_context ioc;
+    auto strand = net::make_strand(ioc);
+    auto work = net::make_work_guard(ioc);
+    std::thread io([&] { ioc.run(); });
+    std::atomic<bool> ran{false};
+    std::atomic<bool> on_strand{false};
+    std::atomic<bool> on_io_thread{false};
+    const auto io_id = io.get_id();
+    sc.register_session([&]() {
+        on_strand = strand.running_in_this_thread();
+        on_io_thread = std::this_thread::get_id() == io_id;
+        ran = true;
+    }, strand);
+    sc.force_close_remaining();  // from this (non-io) thread
+    for (int i = 0; i < 400 && !ran; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    work.reset();
+    io.join();
+    REQUIRE(ran.load());
+    REQUIRE(on_strand.load());
+    REQUIRE(on_io_thread.load());
+    REQUIRE_EQ(sc.active_count(), 0u);
+}
+
+TEST_CASE("ShutdownCoordinator skips a queued close once the session unregistered") {
+    ShutdownCoordinator sc;
+    net::io_context ioc;
+    int calls = 0;
+    const std::size_t id = sc.register_session([&]() { ++calls; }, ioc.get_executor());
+    sc.force_close_remaining();  // queued: the io_context is not running yet
+    sc.unregister_session(id);   // the connection ended (and freed its socket) first
+    ioc.run();
+    REQUIRE_EQ(calls, 0);
+
+    const std::size_t other = sc.register_session([&]() { ++calls; }, ioc.get_executor());
+    sc.force_close_remaining();
+    ioc.restart();
+    ioc.run();
+    sc.unregister_session(other);
+    REQUIRE_EQ(calls, 1);
 }

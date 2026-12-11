@@ -17,7 +17,11 @@ does, against the installed package):
   `REQUIRE` / `REQUIRE_FALSE` / `REQUIRE_EQ`;
 - the test runner's `main()` (`tests/support/test_main.cpp`, in the
   library): a test binary consists of `TEST_CASE`s only and exits non-zero
-  when one fails;
+  when one fails. `MCP_TEST_FILTER=<text>` runs only the cases whose
+  name contains the text; `MCP_TEST_TRACE=1` writes `[RUN ] <name>` to
+  stderr (unbuffered) before each case and its duration after it, so a
+  crash log names the case that crashed (CI sets it: the `[PASS]` lines go
+  to buffered stdout and are lost when the process dies);
 - `asio_full_mcp/testing/test_helpers.hpp`: `asio_full_mcp::testing::make_server()` (a
   server from the linked plugins, optionally without some) and
   `asio_full_mcp::testing::dispatch()` (one JSON-RPC request through the dispatcher the

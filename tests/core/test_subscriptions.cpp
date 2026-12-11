@@ -575,7 +575,9 @@ TEST_CASE("Subscriptions/HTTP: invalid filter, legacy request, server-wide cap")
     {
         Connection c(server.port());
         c.post_modern(listen_request(1, {{"toolsListChanged", 1}}));
-        const std::string& res = c.read_until("}}");
+        // The error body ends with "jsonrpc":"2.0"} (keys are sorted), not
+        // "}}": wait for the code itself, or this waits for the idle timeout.
+        const std::string& res = c.read_until("-32602");
         REQUIRE(res.find("HTTP/1.1 200") == 0);
         REQUIRE(res.find("-32602") != std::string::npos);
     }
@@ -594,7 +596,7 @@ TEST_CASE("Subscriptions/HTTP: invalid filter, legacy request, server-wide cap")
         net::write(l.socket, net::buffer("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n"
                                          "Accept: application/json, text/event-stream\r\nMcp-Session-Id: " + sid +
                                          "\r\nContent-Length: " + std::to_string(body.size()) + "\r\n\r\n" + body));
-        REQUIRE(l.read_until("}}").find("-32601") != std::string::npos);
+        REQUIRE(l.read_until("-32601").find("-32601") != std::string::npos);
     }
     server.state->notifications.set_max_listen_subscriptions(1);
     Connection first(server.port());
@@ -602,7 +604,7 @@ TEST_CASE("Subscriptions/HTTP: invalid filter, legacy request, server-wide cap")
     first.read_until("notifications/subscriptions/acknowledged");
     Connection second(server.port());
     second.post_modern(listen_request(2, {{"toolsListChanged", true}}));
-    const std::string& busy = second.read_until("}}");
+    const std::string& busy = second.read_until("\"jsonrpc\"");
     REQUIRE(busy.find("HTTP/1.1 503") == 0);
     REQUIRE(busy.find("Retry-After: 60") != std::string::npos);
     REQUIRE(busy.find("\"id\":2") != std::string::npos);

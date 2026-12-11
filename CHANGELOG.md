@@ -16,6 +16,10 @@ compatibility shims.
 
 ### Added
 
+- **Tests:** `MCP_TEST_FILTER=<text>` runs only the test cases whose name
+  contains the text; `MCP_TEST_TRACE=1` prints each case's name to stderr
+  before it runs and its duration after it (CI sets it, so a crash names
+  its test).
 - **Tests:** the "Try the demo" sign-in limits: the global demo cap per
   minute (`MCP_OAUTH_DEMO_SIGN_INS_PER_MINUTE`), and the demo button's own
   per-client limiter, which does not draw on the global credential sign-in
@@ -34,6 +38,21 @@ compatibility shims.
   (quick start, minimal library example, what is supported); building,
   configuration, extending, protocol notes, security, architecture and
   testing moved unchanged into one file each under `docs/`.
+
+### Fixed
+
+- **Shutdown closing a connection from the wrong thread:** the close
+  callbacks of `ShutdownCoordinator::force_close_remaining()` ran on the
+  calling thread (`run_server()`'s drain timer outside the connection's
+  strand, or the test servers' main thread) and closed a socket that the
+  connection's coroutine was using at the same moment. Asio sockets are not
+  thread-safe; this crashed intermittently (SIGSEGV in
+  `epoll_reactor::cancel_ops`). `register_session()` (and `SessionScope`)
+  take the connection's executor; the close runs there, and is skipped if
+  the connection has unregistered in the meantime.
+- **Tests:** "Subscriptions/HTTP: invalid filter, legacy request,
+  server-wide cap" waited for the 120 s idle timeout (it read until `}}`,
+  but the error body ends with `"jsonrpc":"2.0"}`).
 
 ## [0.1.0] - 2026-12-10
 

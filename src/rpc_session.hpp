@@ -153,8 +153,11 @@ net::awaitable<void> handle_rpc_text(std::string text, const McpServerState& sta
 // `close_connection` when the connection is registered elsewhere.
 class SessionScope {
 public:
+    // `close_executor`: the executor the connection runs on; shutdown runs
+    // `close_connection` there (see ShutdownCoordinator::register_session).
     SessionScope(McpServerState& state, std::string owned_session_id,
-                 ShutdownCoordinator::CancelCallback close_connection);
+                 ShutdownCoordinator::CancelCallback close_connection,
+                 net::any_io_executor close_executor = {});
     ~SessionScope();
     SessionScope(const SessionScope&) = delete;
     SessionScope& operator=(const SessionScope&) = delete;

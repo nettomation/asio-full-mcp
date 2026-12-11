@@ -17,21 +17,37 @@ public:
         return shutting_down_.load(std::memory_order_acquire);
     }
 
-    std::size_t register_session(CancelCallback cb) {
+    // `executor` is the one the connection's coroutine runs on (its strand).
+    // force_close_remaining() runs the callback there, never on the calling
+    // thread: Asio sockets are not thread-safe, and closing one from another
+    // thread while its coroutine starts or cancels an operation on it
+    // corrupts the reactor's state (SIGSEGV in epoll_reactor::cancel_ops).
+    // Without an executor the callback runs on the calling thread.
+    std::size_t register_session(CancelCallback cb, net::any_io_executor executor = {}) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (shutting_down_.load(std::memory_order_relaxed)) {
-            if (cb) cb();
+            if (cb) cb();  // called by the connection itself, on its executor
             return 0;
         }
         std::size_t id = next_id_++;
-        active_sessions_.emplace(id, std::move(cb));
+        active_sessions_.emplace(id, Entry{std::move(cb), std::move(executor), std::make_shared<std::atomic<bool>>(true)});
         return id;
     }
 
+    // Call it from the connection's executor, before the objects its
+    // callback touches are destroyed: a close already queued on that
+    // executor then sees the connection gone and does nothing.
     void unregister_session(std::size_t id) {
         if (id == 0) return;
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        active_sessions_.erase(id);
+        if (auto it = active_sessions_.find(id); it != active_sessions_.end()) {
+            it->second.live->store(false, std::memory_order_release);
+            active_sessions_.erase(it);
+        }
+        if (auto it = closing_.find(id); it != closing_.end()) {
+            it->second->store(false, std::memory_order_release);
+            closing_.erase(it);
+        }
     }
 
     std::size_t active_count() const {
@@ -43,18 +59,27 @@ public:
         shutting_down_.store(true, std::memory_order_release);
     }
 
-    // Callbacks run with the lock held, so unregister_session() (called by
-    // the session before its frame and socket are destroyed) waits until a
-    // running callback has finished. Calling them after releasing the lock
-    // let a session on another thread unregister and free its stream while
-    // its callback was about to touch it (use-after-free at teardown).
+    // Callbacks without an executor run here, with the lock held, so
+    // unregister_session() (called by the session before its frame and
+    // socket are destroyed) waits until a running callback has finished.
     // The mutex is recursive so a callback may itself unregister.
+    // Callbacks with an executor are dispatched to it and run only if the
+    // session has not unregistered by then; both happen on that executor,
+    // so the check and the session's teardown cannot interleave.
     void force_close_remaining() {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
-        std::unordered_map<std::size_t, CancelCallback> copy;
+        std::unordered_map<std::size_t, Entry> copy;
         copy.swap(active_sessions_);
-        for (auto& [id, cb] : copy) {
-            if (cb) cb();
+        for (auto& [id, entry] : copy) {
+            if (!entry.cb) continue;
+            if (!entry.executor) {
+                entry.cb();
+                continue;
+            }
+            closing_.emplace(id, entry.live);
+            net::dispatch(entry.executor, [cb = std::move(entry.cb), live = entry.live]() {
+                if (live->load(std::memory_order_acquire)) cb();
+            });
         }
     }
 
@@ -62,5 +87,12 @@ private:
     std::atomic<bool> shutting_down_{false};
     mutable std::recursive_mutex mutex_;
     std::size_t next_id_ = 1;
-    std::unordered_map<std::size_t, CancelCallback> active_sessions_;
+    struct Entry {
+        CancelCallback cb;
+        net::any_io_executor executor;
+        std::shared_ptr<std::atomic<bool>> live;  // false once unregistered
+    };
+    std::unordered_map<std::size_t, Entry> active_sessions_;
+    // Dispatched closes whose session has not unregistered yet.
+    std::unordered_map<std::size_t, std::shared_ptr<std::atomic<bool>>> closing_;
 };
