@@ -399,6 +399,7 @@ add_executable(mcp_server_tests
     tests/core/test_rpc_session.cpp
     tests/core/test_rate_limiter.cpp
     tests/core/test_http_routes.cpp
+    tests/core/test_cookies.cpp
     tests/core/test_http_response.cpp
     tests/core/test_static_files.cpp
     tests/core/test_mcp_auth.cpp

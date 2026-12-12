@@ -3,7 +3,11 @@
 
 #pragma once
 
+#include <boost/asio/any_io_executor.hpp>
+#include <boost/asio/awaitable.hpp>
+
 #include <algorithm>
+#include <functional>
 #include <optional>
 #include <string>
 #include <thread>
@@ -30,6 +34,8 @@
 // Everything else (limits, OAuth, WebSocket on/off, stats, ...) is read from
 // environment variables where it is used (docs/configuration.md).
 // ============================================================================
+
+struct McpServerState;
 
 namespace asio_full_mcp {
 
@@ -61,6 +67,23 @@ struct ServerOptions {
     // both lists apply. Entries like "mcp.example.com" (a port or IPv6
     // brackets are accepted and dropped).
     std::vector<std::string> allowed_hosts = {};
+
+    // Lifecycle hooks for application code that runs next to the
+    // connections (timers, device polling, long-running coroutines).
+    //
+    // Called once after the plugins are applied and the listener is bound
+    // (or the stdio transport started), on the thread that called
+    // run_server(), before the worker threads run. `executor` belongs to the
+    // server's io_context: co_spawn or post work there. An exception makes
+    // run_server() return 1.
+    std::function<void(McpServerState& state, boost::asio::any_io_executor executor)> on_started = {};
+    // co_spawned on SIGINT/SIGTERM after the listener stopped accepting, while
+    // open connections are still served (e.g. to tell clients or switch
+    // devices off); the drain of the connections starts when it completes.
+    // Bounded by the grace period (5 s): if it has not completed by then the
+    // remaining connections are force-closed as without the hook.
+    // Not called when the stdio transport ends because stdin closed.
+    std::function<boost::asio::awaitable<void>(McpServerState& state)> on_shutdown = {};
 };
 
 // Reads the flags above from the command line. Unknown arguments, a flag

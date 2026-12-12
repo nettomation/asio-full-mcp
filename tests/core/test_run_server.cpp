@@ -4,6 +4,7 @@
 #include "asio_full_mcp/testing/test_framework.hpp"
 #include "asio_full_mcp/common.hpp"
 #include "asio_full_mcp/run_server.hpp"
+#include "asio_full_mcp/server_state.hpp"
 #include "asio_full_mcp/testing/test_env.hpp"
 
 #include <atomic>
@@ -11,10 +12,13 @@
 #include <csignal>
 #include <future>
 #include <initializer_list>
+#include <mutex>
+#include <thread>
 
 // run_server.hpp: parse_server_options() (defaults, every flag, invalid
 // values ignored as before), and run_server(ServerOptions): the checks that
-// end it with exit code 1, and a real start + SIGTERM stop.
+// end it with exit code 1, a real start + SIGTERM stop, and the on_started /
+// on_shutdown hooks.
 
 namespace {
 
@@ -266,4 +270,99 @@ TEST_CASE("run_server(ServerOptions): DNS-rebinding protection from ServerOption
     ServerOptions off;
     off.dns_rebinding_protection = false;
     REQUIRE(statuses_for_hosts(off, {"evil.example"}) == std::vector<std::string>({kNotFound}));
+}
+
+// Starts run_server(options) on an unused port, waits until it answers,
+// raises SIGTERM and waits (up to 20 s) for it to return. The exit code, or
+// -2 when it did not stop.
+static int run_until_sigterm(ServerOptions options) {
+    options.port = unused_port();
+    options.bind_address = "127.0.0.1";
+    options.threads = 2;
+    auto result = std::async(std::launch::async, [options] {
+        try {
+            return asio_full_mcp::run_server(options);
+        } catch (const std::exception&) {
+            return -1;
+        }
+    });
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (status_line(options.port, "/").empty() && std::chrono::steady_clock::now() < deadline &&
+           result.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    if (result.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) std::raise(SIGTERM);
+    if (result.wait_for(std::chrono::seconds(20)) != std::future_status::ready) return -2;
+    return result.get();
+}
+
+TEST_CASE("run_server: on_started after the listener is bound, on_shutdown before the drain") {
+    std::mutex mutex;
+    std::vector<std::string> events;
+    auto record = [&](std::string e) {
+        std::lock_guard lock(mutex);
+        events.push_back(std::move(e));
+    };
+    McpServerState* seen_state = nullptr;
+    ServerOptions options;
+    options.on_started = [&](McpServerState& state, net::any_io_executor executor) {
+        seen_state = &state;
+        // The listener is bound already: a connection is accepted by the kernel.
+        net::io_context probe;
+        tcp::socket socket(probe);
+        boost::system::error_code ec;
+        socket.connect(tcp::endpoint{net::ip::make_address("127.0.0.1"), options.port}, ec);
+        record(ec ? "started, not listening" : "started, listening");
+        // The executor runs work once the server runs.
+        net::post(executor, [&] { record("posted work ran"); });
+    };
+    options.on_shutdown = [&](McpServerState& state) -> net::awaitable<void> {
+        record(state.shutdown.is_shutting_down() ? "hook: draining already" : "hook: connections still served");
+        net::steady_timer timer(co_await net::this_coro::executor, std::chrono::milliseconds(200));
+        co_await timer.async_wait(net::use_awaitable);
+        record(state.shutdown.is_shutting_down() ? "hook end: draining already" : "hook end");
+    };
+    // run_until_sigterm picks the port; on_started needs it too.
+    options.port = unused_port();
+    options.bind_address = "127.0.0.1";
+    options.threads = 2;
+    auto result = std::async(std::launch::async, [&options] { return asio_full_mcp::run_server(options); });
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (status_line(options.port, "/").empty() && std::chrono::steady_clock::now() < deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    std::raise(SIGTERM);
+    REQUIRE(result.wait_for(std::chrono::seconds(20)) == std::future_status::ready);
+    REQUIRE_EQ(result.get(), 0);
+    REQUIRE(events == std::vector<std::string>({"started, listening", "posted work ran",
+                                                "hook: connections still served", "hook end"}));
+    REQUIRE(seen_state != nullptr);
+}
+
+TEST_CASE("run_server: an on_shutdown hook that never ends is cut off by the grace period") {
+    ServerOptions options;
+    options.on_shutdown = [](McpServerState&) -> net::awaitable<void> {
+        net::steady_timer timer(co_await net::this_coro::executor, std::chrono::hours(1));
+        co_await timer.async_wait(net::use_awaitable);
+    };
+    const auto started = std::chrono::steady_clock::now();
+    REQUIRE_EQ(run_until_sigterm(options), 0);
+    const auto took = std::chrono::steady_clock::now() - started;
+    REQUIRE(took < std::chrono::seconds(12));
+}
+
+TEST_CASE("run_server: a throwing on_shutdown still drains; a throwing on_started returns 1") {
+    ServerOptions options;
+    options.on_shutdown = [](McpServerState&) -> net::awaitable<void> {
+        const bool fail = true;
+        if (fail) throw std::runtime_error("hook failed");
+        co_return;
+    };
+    REQUIRE_EQ(run_until_sigterm(options), 0);
+
+    ServerOptions failing;
+    failing.port = unused_port();
+    failing.bind_address = "127.0.0.1";
+    failing.on_started = [](McpServerState&, net::any_io_executor) { throw std::runtime_error("no device"); };
+    REQUIRE_EQ(asio_full_mcp::run_server(failing), 1);
 }

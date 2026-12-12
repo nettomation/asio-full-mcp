@@ -34,6 +34,19 @@ compatibility shims.
 - `ShutdownCoordinator::register_session()` takes an optional
   `on_shutdown_start` callback, run on the connection's executor when
   `initiate_shutdown()` is called.
+- **Cookies:** `cookie_value(req, name)` and `set_cookie(res, name, value,
+  CookieOptions{max_age, path, http_only, secure, same_site})` in
+  `asio_full_mcp/cookies.hpp`. Strict defaults (`HttpOnly`,
+  `SameSite=Strict`, `Path=/`); one `Set-Cookie` header per call; names,
+  values and attributes with characters that could inject headers (CR/LF,
+  `;`, ...) throw `std::invalid_argument`. See docs/extending.md, "An HTTP
+  page".
+- **Lifecycle hooks:** `ServerOptions::on_started(state, executor)` (after
+  the listener is bound, before the worker threads run: start timers and
+  coroutines there) and `ServerOptions::on_shutdown(state) ->
+  awaitable<void>` (on SIGINT/SIGTERM, after accepting stopped and before
+  the connection drain, within the existing grace period). See
+  docs/building.md, "Lifecycle hooks".
 - **Tools on and off at runtime:** `register_tool()` now returns a
   `ToolHandle` (`name()`, `enabled()`, `enable()`, `disable()`, `remove()`)
   that switches the tool for the whole server, from any thread. A disabled

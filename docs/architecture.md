@@ -16,7 +16,8 @@ asio-full-mcp/
 ├── gen_certs.sh            # creates a local CA + server certificate in certs/ (for --cert/--key, see Running)
 │
 ├── include/asio_full_mcp/  # public plugin API: what a plugin includes ("asio_full_mcp/...")
-│   ├── run_server.hpp              # run_server(argc, argv), ServerOptions, parse_server_options(), run_server(options)
+│   ├── run_server.hpp              # run_server(argc, argv), ServerOptions (incl. on_started/on_shutdown hooks), parse_server_options(), run_server(options)
+│   ├── cookies.hpp                 # cookie_value(), set_cookie() + CookieOptions for plugin pages
 │   ├── plugin_registry.hpp         # PluginRegistry + REGISTER_MCP_PLUGIN macro
 │   ├── server_state.hpp            # McpServerState (everything below) + build_default_server()
 │   ├── server_identity.hpp         # ServerIdentity: serverInfo name/version/title/icons, who wins

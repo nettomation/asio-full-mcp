@@ -191,6 +191,31 @@ int main(int argc, char* argv[]) {
 The last two have no command-line flag; see
 [Security: DNS-rebinding protection](security.md#security-dns-rebinding-protection).
 
+### Lifecycle hooks: on_started and on_shutdown
+
+Applications that run their own work next to the connections (timers,
+device polling, a control loop) start and stop it with two optional hooks:
+
+```cpp
+asio_full_mcp::ServerOptions options = asio_full_mcp::parse_server_options(argc, argv);
+options.on_started = [](McpServerState& state, net::any_io_executor executor) {
+    // Listener bound, plugins applied; worker threads not started yet.
+    net::co_spawn(executor, poll_devices(state), net::detached);
+};
+options.on_shutdown = [](McpServerState& state) -> net::awaitable<void> {
+    // SIGINT/SIGTERM: no new connections, open ones still served.
+    co_await switch_outputs_off(state);
+};
+return asio_full_mcp::run_server(options);
+```
+
+| Hook | When |
+|---|---|
+| `on_started(state, executor)` | once, after the plugins are applied and the listener is bound (or the stdio transport started), on the thread that called `run_server()`, before the worker threads run. `executor` belongs to the server's `io_context`. An exception makes `run_server()` return 1 |
+| `on_shutdown(state)` | `co_spawn`ed on SIGINT/SIGTERM after the listener stopped accepting, while open connections (HTTP, WebSocket) are still served; the connection drain starts when it completes. It shares the 5 s grace period with the drain: if it is still running then, the remaining connections are force-closed as without the hook. An exception is logged and the drain starts. Not called when stdio mode ends because stdin closed |
+
+Without hooks the shutdown sequence is unchanged.
+
 `run_server(options)` returns 1 with a message when only one of
 `cert_file`/`key_file` is set, `bind_address` is not an IP address or TLS
 can't be initialised. All other settings stay environment variables
