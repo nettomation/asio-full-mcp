@@ -381,6 +381,20 @@ Besides `req`, `peer` and `tls` the handler gets:
 | `r.subpath` | for a prefix route the raw rest after the prefix (`x/y` for `/api/x/y`, empty for `/api` and `/api/`); empty for exact routes. Not decoded and may contain `..`: check it before using it as a file name |
 | `r.query` | `QueryParams`, parsed once per request: `get(name)` (first value, `std::optional`), `all(name)`, `contains(name)`, `items()`. Values are percent-decoded, `+` is a space, `?flag` has an empty value, a malformed escape (`%zz`) is kept literally |
 
+**Cookies.** `asio_full_mcp/cookies.hpp`: `cookie_value(r.req, "sid")`
+returns the value of a cookie from the request's `Cookie` header(s)
+(`std::optional`; several headers and pairs, whitespace and double quotes
+handled, the first occurrence wins). `set_cookie(res, "sid", value,
+CookieOptions{...})` appends one `Set-Cookie` header per call. Defaults:
+`Path=/`, `HttpOnly`, `SameSite=Strict`, session cookie; set `.secure = true`
+on HTTPS and `.max_age` for a persistent one (`0s` deletes). Names must be
+tokens and values RFC 6265 cookie-octets (no space, `"`, `,`, `;`, `\`,
+control characters such as CR/LF, non-ASCII): anything else throws
+`std::invalid_argument`, so no header can be injected through them; encode
+other data first (e.g. base64url). `SameSite=None` requires `secure`.
+Form posts (`application/x-www-form-urlencoded`) parse with
+`QueryParams(r.req.body())`.
+
 **Files from a folder.** `asio_full_mcp::register_static_dir(state.http_routes,
 "/assets/*", folder)` (`asio_full_mcp/static_files.hpp`) serves a folder on disk
 through a prefix route, with the path checks, content types and caching

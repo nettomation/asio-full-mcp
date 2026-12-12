@@ -112,9 +112,54 @@ int run_server(const ServerOptions& options) {
     std::function<void(const boost::system::error_code&)> drain_poll;
     std::function<void(const boost::system::error_code&)> stats_tick;
 
+    // Graceful shutdown, step 2 (after the application's on_shutdown hook):
+    // stop the connections and drain them until `deadline`.
+    std::function<void(std::chrono::steady_clock::time_point)> begin_drain;
+    std::atomic<bool> drain_started{false};
+    net::steady_timer hook_timer(ioc);
+
     signals.async_wait([&](const boost::system::error_code& ec, int sig_num) {
         if (ec) return;
         std::cerr << "\nReceived signal " << sig_num << ", initiating graceful shutdown...\n";
+        // The poll (below) waits at most this long for the connections (and
+        // the on_shutdown hook) before force-closing them.
+        static constexpr auto kGracePeriod = std::chrono::seconds(5);
+        const auto deadline = std::chrono::steady_clock::now() + kGracePeriod;
+        if (!options.on_shutdown) {
+            begin_drain(deadline);
+            return;
+        }
+        // Stop accepting, run the hook while connections are still served,
+        // then drain (or at the deadline, whichever comes first).
+        if (acceptor && acceptor->is_open()) {
+            boost::system::error_code acc_ec;
+            acceptor->cancel(acc_ec);
+            acceptor->close(acc_ec);
+        }
+        auto drain_once = [&begin_drain, &drain_started, deadline]() {
+            if (!drain_started.exchange(true)) begin_drain(deadline);
+        };
+        hook_timer.expires_at(deadline);
+        hook_timer.async_wait([drain_once](const boost::system::error_code& timer_ec) {
+            if (timer_ec) return;
+            std::cerr << "on_shutdown hook still running at the end of the grace period\n";
+            drain_once();
+        });
+        net::co_spawn(ioc, options.on_shutdown(*state), [drain_once](std::exception_ptr e) {
+            if (e) {
+                try {
+                    std::rethrow_exception(e);
+                } catch (const std::exception& ex) {
+                    std::cerr << "on_shutdown hook failed: " << ex.what() << "\n";
+                } catch (...) {
+                    std::cerr << "on_shutdown hook failed\n";
+                }
+            }
+            drain_once();
+        });
+    });
+
+    begin_drain = [&](std::chrono::steady_clock::time_point deadline) {
         state->shutdown.initiate_shutdown();
         // Wake SSE notification streams parked on their channel (see close_all()).
         state->notifications.close_all();
@@ -131,9 +176,7 @@ int run_server(const ServerOptions& options) {
         // static: the poll lambda outlives this handler's stack frame, so these
         // must not be captured by reference from it.
         static constexpr auto kPollInterval = std::chrono::milliseconds(100);
-        static constexpr auto kGracePeriod = std::chrono::seconds(5);
         static constexpr auto kForceStopDelay = std::chrono::seconds(2);
-        const auto deadline = std::chrono::steady_clock::now() + kGracePeriod;
         drain_poll = [&ioc, &drain_timer, &state, &drain_poll, deadline](const boost::system::error_code& timer_ec) {
             if (timer_ec) return;
             if (state->shutdown.active_count() == 0) {
@@ -157,7 +200,7 @@ int run_server(const ServerOptions& options) {
         };
         drain_timer.expires_after(std::chrono::milliseconds(0));
         drain_timer.async_wait(drain_poll);
-    });
+    };
 
     if (use_stdio) {
         std::cerr << "Non-blocking MCP server running in stdio mode ("
@@ -189,6 +232,15 @@ int run_server(const ServerOptions& options) {
         );
     }
 
+    if (options.on_started) {
+        try {
+            options.on_started(*state, ioc.get_executor());
+        } catch (const std::exception& e) {
+            std::cerr << "Error: on_started hook failed: " << e.what() << "\n";
+            return 1;
+        }
+    }
+
     // Usage numbers in the server log every MCP_STATS_LOG_MINUTES (default
     // 60): the record that survives restarts (stats_routes.hpp). Not in stdio
     // mode, where stdout is the protocol channel.
@@ -212,6 +264,7 @@ int run_server(const ServerOptions& options) {
 
     ioc.run();
     drain_timer.cancel();
+    hook_timer.cancel();
     stats_timer.cancel();
     workers.clear();
 
