@@ -71,6 +71,30 @@ address / any name other than localhost) must set `MCP_ALLOWED_HOSTS`
 before upgrading to this version; otherwise every request from outside
 gets `403 Host not allowed`.
 
+## Application WebSockets
+
+Browsers let any web page open a WebSocket to any site, with that site's
+cookies attached (WebSockets are not covered by CORS). An endpoint that
+trusts a session cookie would therefore accept commands from a foreign page
+the user happens to visit (cross-site WebSocket hijacking). App routes
+(`state.websocket_routes`, [WebSocket endpoints](extending.md#websocket-endpoints))
+defend against it in two layers:
+
+- the Host/Origin allowlist above, as for every request;
+- `WebSocketOptions::require_same_origin` (on by default): an `Origin`
+  header must name exactly the `Host` the request was sent to (scheme
+  default ports ignored), otherwise 403 before the handshake. Browsers
+  always send `Origin` on WebSocket upgrades; requests without it (native
+  clients, scripts) pass, so it is no authentication. Turn it off only for
+  an endpoint that is meant for pages on other origins and authenticates
+  without cookies.
+
+App routes do not use the MCP bearer token. Authenticate in the handler's
+`authorize` callback, which sees the upgrade request (cookies, query
+parameters, the peer address) and refuses with any response (401, 403)
+before the connection is upgraded. Limits per route: message size, queued
+outgoing bytes, idle timeout and number of connections.
+
 ## Authentication: OAuth 2.1
 
 A plugin that turns on the core's authorization server

@@ -1,0 +1,30 @@
+<!doctype html>
+<!--
+Copyright 2026 Ocenasek Labs, s.r.o.
+SPDX-License-Identifier: Apache-2.0
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>WebSocket echo</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<h1>WebSocket echo</h1>
+<p id="status">connecting...</p>
+<form id="form"><input id="text" value="hello" autocomplete="off"> <button>Send</button></form>
+<pre id="log"></pre>
+<script>
+// Same host and port as this page: the endpoint rejects other origins.
+const ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws/echo");
+const log = (line) => { document.getElementById("log").textContent += line + "\n"; };
+ws.onopen = () => { document.getElementById("status").textContent = "connected"; };
+ws.onclose = (e) => { document.getElementById("status").textContent = "closed (" + e.code + ")"; };
+ws.onmessage = (e) => log(e.data);
+document.getElementById("form").onsubmit = (e) => {
+    e.preventDefault();
+    ws.send(document.getElementById("text").value);
+};
+</script>
+</body>
+</html>

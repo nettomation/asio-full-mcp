@@ -243,6 +243,7 @@ add_library(mcp_core OBJECT
     src/transport/http_listener.cpp
     src/transport/http_response.cpp
     src/transport/ws_transport.cpp
+    src/transport/app_ws_transport.cpp
 )
 target_link_libraries(mcp_core PUBLIC mcp_deps PRIVATE mcp_internal_deps)
 mcp_strict_warnings(mcp_core)
@@ -257,6 +258,7 @@ asio_full_mcp_add_plugin(mcp_example_plugins SOURCES
     examples/example_server/plugins/echo_page_plugin.cpp
     examples/example_server/plugins/call_log_plugin.cpp
     examples/example_server/plugins/feature_switch_plugin.cpp
+    examples/example_server/plugins/ws_echo_plugin.cpp
 )
 mcp_strict_warnings(mcp_example_plugins)
 # The fixtures of the official MCP conformance suite (test_simple_text,
@@ -402,6 +404,7 @@ add_executable(mcp_server_tests
     tests/core/test_mcp_auth.cpp
     tests/core/test_integration_http.cpp
     tests/core/test_integration_ws.cpp
+    tests/core/test_app_websocket.cpp
     tests/core/test_stats.cpp
     tests/core/test_oauth_protocol.cpp
     tests/core/test_oauth_pages.cpp
