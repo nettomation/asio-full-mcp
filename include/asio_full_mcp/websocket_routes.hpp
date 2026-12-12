@@ -128,6 +128,11 @@ struct WebSocketHandler {
     // connection are delivered one at a time and in order: the next one is
     // read when the returned awaitable has completed. An exception closes
     // the connection with 1011. Unset = incoming messages are discarded.
+    // Sending never waits (it only queues), so a handler that sends cannot
+    // stall the connection. A handler that waits for the client (e.g.
+    // co_await async_wait_drained() while the client is busy writing and
+    // not reading) pauses reading; WebSocketOptions::idle_timeout bounds
+    // such a stall: the connection is dropped, not stuck.
     std::function<net::awaitable<void>(const WebSocketConnectionPtr&, std::string message, bool is_text)>
         on_message = {};
     // Exactly once per opened connection, after the last on_message. `ec`

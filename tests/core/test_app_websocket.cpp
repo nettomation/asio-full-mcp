@@ -93,7 +93,8 @@ struct AppWsServer {
         // force_close_remaining() empties it at once.
         wait_for([&] {
             for (const auto& path : state->websocket_routes.paths()) {
-                if (state->websocket_routes.match(path)->open_connections > 0) return false;
+                const auto route = state->websocket_routes.match(path);
+                if (route && route->open_connections.load() > 0) return false;
             }
             return true;
         });
@@ -264,8 +265,10 @@ TEST_CASE("App WebSocket: 1000 messages each way arrive in order") {
         .handler = {.on_message = [&](const WebSocketConnectionPtr& c, std::string msg, bool is_text) -> net::awaitable<void> {
             received.push_back(is_text ? std::stoi(msg) : -1);  // no REQUIRE on the server thread
             // A suspension point: the next message must still wait for us.
-            net::steady_timer t(co_await net::this_coro::executor, std::chrono::microseconds(10));
-            co_await t.async_wait(net::use_awaitable);
+            // (Not a short timer: on Windows a timer waits at least one
+            // ~15 ms scheduler tick, 1000 of them exceed the client's
+            // 10 s read limit.)
+            co_await net::post(co_await net::this_coro::executor, net::use_awaitable);
             if (received.size() == 1000) {
                 for (int i = 0; i < 1000; ++i) c->send_text(std::to_string(i));
             }
@@ -497,6 +500,32 @@ TEST_CASE("App WebSocket: async_wait_drained completes when the queue is written
     net::co_spawn(ioc, conn->async_wait_drained(0), [&](std::exception_ptr e) { if (e) ++aborted; });
     ioc.run();
     REQUIRE_EQ(aborted.load(), 1);
+}
+
+TEST_CASE("App WebSocket: a handler waiting for a client that writes but never reads cannot hang the connection") {
+    // Both directions blocked: the handler waits for its replies to drain
+    // (so nothing is read), the client writes without reading (so nothing
+    // drains). The idle timeout must end it.
+    Events events;
+    auto handler = events.echo_handler();
+    handler.on_message = [](const WebSocketConnectionPtr& c, std::string, bool) -> net::awaitable<void> {
+        for (int i = 0; i < 64; ++i) c->send_text(std::string(64 * 1024, 'r'));
+        co_await c->async_wait_drained(0);  // throws once the connection ended
+    };
+    AppWsServer server;
+    server.state->websocket_routes.register_route({.path = "/ws", .handler = handler,
+                                                   .options = {.idle_timeout = std::chrono::seconds(1)}});
+    server.start();
+    Client client;
+    REQUIRE(client.connect(server.port(), "/ws") == http::status::switching_protocols);
+    std::thread writer([&] {
+        boost::system::error_code ec;
+        const std::string chunk(64 * 1024, 'w');
+        client.ws.text(true);
+        while (!ec) client.ws.write(net::buffer(chunk), ec);  // blocks once the buffers are full
+    });
+    REQUIRE(wait_for([&] { return events.closed == 1; }));
+    writer.join();  // the server closed the socket: the blocked write fails
 }
 
 TEST_CASE("App WebSocket: send_text from foreign threads keeps each thread's order") {
