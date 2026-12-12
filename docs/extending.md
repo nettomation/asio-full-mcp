@@ -439,7 +439,7 @@ authenticate in `authorize` (a cookie, a query token).
 |---|---|
 | `authorize(const HttpRouteRequest&) -> awaitable<optional<HttpResponse>>` | before the handshake; `nullopt` accepts |
 | `on_open(conn)` | after the handshake, before the first message |
-| `on_message(conn, message, is_text) -> awaitable<void>` | one complete message; messages of a connection are delivered one at a time, in order: the next is read when the awaitable completes. An exception closes with 1011 |
+| `on_message(conn, message, is_text) -> awaitable<void>` | one complete message; messages of a connection are delivered one at a time, in order: the next is read when the awaitable completes. Sends only queue and never wait, so a handler that sends cannot stall the connection; one that awaits the client (e.g. `async_wait_drained()` while the client writes without reading) pauses reading until the idle timeout drops the connection. An exception closes with 1011 |
 | `on_close(conn, ec)` | exactly once per opened connection, after the last `on_message`: `websocket::error::closed` after a close handshake (either side), `net::error::operation_aborted` at server shutdown, otherwise the transport error |
 
 The callbacks run on the connection's strand (`conn->executor()`).
