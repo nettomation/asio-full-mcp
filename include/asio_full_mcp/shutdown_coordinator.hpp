@@ -23,14 +23,21 @@ public:
     // thread while its coroutine starts or cancels an operation on it
     // corrupts the reactor's state (SIGSEGV in epoll_reactor::cancel_ops).
     // Without an executor the callback runs on the calling thread.
-    std::size_t register_session(CancelCallback cb, net::any_io_executor executor = {}) {
+    //
+    // `on_shutdown_start` (optional, needs `executor`) runs on the executor
+    // as soon as initiate_shutdown() is called, for connections that can end
+    // politely right away (an application WebSocket sends close 1001) instead
+    // of holding the drain until the grace period force-closes them.
+    std::size_t register_session(CancelCallback cb, net::any_io_executor executor = {},
+                                 CancelCallback on_shutdown_start = {}) {
         std::lock_guard<std::recursive_mutex> lock(mutex_);
         if (shutting_down_.load(std::memory_order_relaxed)) {
             if (cb) cb();  // called by the connection itself, on its executor
             return 0;
         }
         std::size_t id = next_id_++;
-        active_sessions_.emplace(id, Entry{std::move(cb), std::move(executor), std::make_shared<std::atomic<bool>>(true)});
+        active_sessions_.emplace(id, Entry{std::move(cb), std::move(executor), std::make_shared<std::atomic<bool>>(true),
+                                           std::move(on_shutdown_start)});
         return id;
     }
 
@@ -55,8 +62,18 @@ public:
         return active_sessions_.size();
     }
 
+    // Sets the flag, then dispatches every on_shutdown_start callback to its
+    // connection's executor (it runs only while the connection is still
+    // registered). Only the first call does that.
     void initiate_shutdown() {
-        shutting_down_.store(true, std::memory_order_release);
+        std::lock_guard<std::recursive_mutex> lock(mutex_);
+        if (shutting_down_.exchange(true, std::memory_order_acq_rel)) return;
+        for (auto& [id, entry] : active_sessions_) {
+            if (!entry.on_shutdown_start || !entry.executor) continue;
+            net::dispatch(entry.executor, [cb = std::move(entry.on_shutdown_start), live = entry.live]() {
+                if (live->load(std::memory_order_acquire)) cb();
+            });
+        }
     }
 
     // Callbacks without an executor run here, with the lock held, so
@@ -91,6 +108,7 @@ private:
         CancelCallback cb;
         net::any_io_executor executor;
         std::shared_ptr<std::atomic<bool>> live;  // false once unregistered
+        CancelCallback on_shutdown_start = {};
     };
     std::unordered_map<std::size_t, Entry> active_sessions_;
     // Dispatched closes whose session has not unregistered yet.

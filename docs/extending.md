@@ -391,6 +391,103 @@ headers done for you; see [Static files](static-files.md).
 subpath `a/b` and `Hello, Jane Doe!`, both HTML-escaped (they come from the
 client).
 
+## WebSocket endpoints
+
+Besides MCP over WebSocket (an upgrade of `/mcp`), a plugin can serve its own
+WebSocket endpoints, e.g. for live dashboards or device control panels in a
+browser (`asio_full_mcp/websocket_routes.hpp`). The example plugin
+`ws_echo` answers every text message:
+
+<!-- snippet: examples/example_server/plugins/ws_echo_plugin.cpp -->
+```cpp
+void register_ws_echo(McpServerState& state) {
+    state.websocket_routes.register_route({
+        .path = "/ws/echo",
+        .handler = {
+            .on_message = [](const WebSocketConnectionPtr& conn, std::string message,
+                             bool is_text) -> net::awaitable<void> {
+                if (is_text) conn->send_text("echo: " + message);
+                co_return;
+            },
+        },
+        .options = {.max_message_bytes = 4096},
+    });
+}
+```
+
+`examples/example_server/www/ws-echo.html` is a page using it: run the
+example server with `MCP_STATIC_DIR=examples/example_server/www` and open
+`http://127.0.0.1:8080/ws-echo.html`.
+
+**Routing.** An upgrade request whose path (without the query string) equals
+a registered path goes to that route; paths are exact, `/mcp` is reserved.
+Upgrades of every other path keep going to the MCP WebSocket transport as
+before (with its bearer-token check and session limits). The Host/Origin
+allowlist ([DNS-rebinding protection](security.md#security-dns-rebinding-protection))
+applies to app routes too; `MCP_DISABLE_WEBSOCKET` switches off only the MCP
+WebSocket transport. Plain and TLS listeners both work.
+
+**Before the handshake**, in this order: the same-origin check (403), the
+route's connection limit (503), then the handler's optional `authorize`
+(return a response such as 401/403 to refuse; the connection is closed and
+never upgraded). The MCP bearer token is not checked for app routes:
+authenticate in `authorize` (a cookie, a query token).
+
+**Handler** (`WebSocketHandler`, every member optional):
+
+| Callback | When |
+|---|---|
+| `authorize(const HttpRouteRequest&) -> awaitable<optional<HttpResponse>>` | before the handshake; `nullopt` accepts |
+| `on_open(conn)` | after the handshake, before the first message |
+| `on_message(conn, message, is_text) -> awaitable<void>` | one complete message; messages of a connection are delivered one at a time, in order: the next is read when the awaitable completes. An exception closes with 1011 |
+| `on_close(conn, ec)` | exactly once per opened connection, after the last `on_message`: `websocket::error::closed` after a close handshake (either side), `net::error::operation_aborted` at server shutdown, otherwise the transport error |
+
+The callbacks run on the connection's strand (`conn->executor()`).
+
+**Connection** (`WebSocketConnectionPtr`, keep it as long as you like):
+`send_text()`/`send_binary()` are thread-safe and non-blocking from any
+thread; they queue the message (written in order, one at a time) and return
+`false` when the connection is closing or closed. `close(code, reason)`
+writes what is queued, then the close frame (idempotent). Also `id()`,
+`is_open()`, `peer()`, `tls()`, `path()`, `query()`, `upgrade_request()`
+(headers, cookies), `queued_bytes()`, `async_wait_drained(below)` (completes
+when at most `below` bytes are queued; throws once the connection ended) and
+`user_data` (a `shared_ptr<void>` for your own per-connection data; set it in
+`on_open`).
+
+**Recommended pattern for live pages: client-driven pull.** The page sends a
+request ("changes since version 41"); the server answers once, as soon as
+something newer exists (at once if it already does), and the page sends the
+next request after it has handled the answer. With one outstanding request
+per client a slow client gets fewer, aggregated updates instead of a growing
+queue, and a reconnecting page simply asks with its last version. In
+`on_message`, `co_await` until your data's version passes the one requested
+(e.g. a timer or channel your data source signals), then `send_text()` the
+answer; messages of one connection are handled one at a time, so the next
+request is read only after that. If an application really wants to push to
+everyone, a broadcast set is a few lines: a mutex-protected
+`std::map<std::uint64_t, WebSocketConnectionPtr>` filled in `on_open`,
+emptied in `on_close`, and a loop calling `send_text()` (which never blocks;
+the per-connection queue cap protects the server from clients that stop
+reading).
+
+**Options** (`WebSocketOptions`, per route):
+
+| Option | Default | Meaning |
+|---|---|---|
+| `max_message_bytes` | 1 MiB | a bigger incoming message closes the connection with 1009 |
+| `max_queued_bytes` | 8 MiB | outgoing bytes not yet written; a send beyond it returns `false` and closes with 1008, so a client that stops reading cannot grow server memory |
+| `handshake_timeout` | 10 s | upgrade and close handshake limit |
+| `idle_timeout` | 60 s | nothing received (not even a pong) for this long drops the connection; 0 = none |
+| `keep_alive_pings` | true | with an idle limit, ping at half of it so quiet but healthy clients stay |
+| `require_same_origin` | true | an `Origin` header that does not name the request's `Host` gets 403 ([why](security.md#application-websockets)) |
+| `max_connections` | 64 | open connections of this route; more get 503. 0 = no limit |
+
+**Shutdown.** At SIGINT/SIGTERM every open app WebSocket gets close 1001
+("going away") right away, on its own strand; the drain waits for the close
+handshakes, and connections still open at the end of the grace period are
+closed hard, as all others.
+
 ## Protecting /mcp with OAuth
 
 MCP clients such as Claude and ChatGPT connectors sign users in with OAuth
@@ -708,6 +805,7 @@ ignored.
 | `examples/example_server/plugins/greet_me_tool_plugin.cpp` | `greet_me` | `greet_me` tool (asks the user for their name: elicitation) |
 | `examples/example_server/plugins/feature_switch_plugin.cpp` | `feature_switch` | Only with `FEATURE_SWITCH_DEMO=1`: `beta_report` tool and `set_beta_report` tool that switches it off and on (`ToolHandle`) |
 | `examples/example_server/plugins/echo_page_plugin.cpp` | `echo_page` | HTTP prefix route `/echo/*`: shows the subpath and the `name` query parameter |
+| `examples/example_server/plugins/ws_echo_plugin.cpp` | `ws_echo` | WebSocket endpoint `/ws/echo`: answers each text message (request/response) |
 | `examples/example_server/plugins/oauth_demo_plugin.cpp` | `oauth_demo` | Only with `MCP_EXAMPLE_OAUTH_PASSWORD`: sign-in (OAuth) with a demo login, `whoami` tool; protects `/mcp` |
 | `examples/example_server/plugins/server_resources_plugin.cpp` | `server_resources` | `config://server/settings`, `status://system/uptime` |
 | `examples/example_server/plugins/service_logs_plugin.cpp` | `service_logs` | `logs://service/{service_name}` template + `diagnose_service` prompt |

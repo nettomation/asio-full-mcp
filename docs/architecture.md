@@ -81,6 +81,7 @@ asio-full-mcp/
 │   │   ├── http_response.cpp           # implementation of include/asio_full_mcp/http_response.hpp
 │   │   ├── http_stream.hpp             # connection-stream helpers shared by the HTTP files
 │   │   ├── ws_transport.hpp/.cpp       # WebSocket session loop (after the upgrade)
+│   │   ├── app_ws_transport.hpp/.cpp   # application WebSocket endpoints (websocket_routes.hpp)
 │   │   └── stdio_transport.hpp/.cpp    # newline-delimited JSON over stdin/stdout
 │   │
 │   └── oauth/                      # OAuth 2.1 authorization server, for any plugin (API: oauth_provider.hpp)
@@ -94,7 +95,7 @@ asio-full-mcp/
 ├── examples/
 │   ├── example_server/     # mcp_example_server: its own main + the demo plugins
 │   │   ├── main.cpp                # its main(): calls asio_full_mcp::run_server()
-│   │   └── plugins/                # reference plugins, one file each (multiply, slow_countdown, greet_me, oauth_demo, echo_page, server resources, service logs)
+│   │   └── plugins/                # reference plugins, one file each (multiply, slow_countdown, greet_me, oauth_demo, echo_page, ws_echo, server resources, service logs)
 │   ├── conformance_server/ # mcp_conformance_server: test fixture for the official MCP conformance suite
 │   │   ├── main.cpp                # its main(): sets the identity, calls run_server()
 │   │   ├── plugins/                # conformance_plugin.cpp: the suite's tools/resources/prompts (test_simple_text, ...)
@@ -198,6 +199,7 @@ WebSocket connections take the same path up to the upgrade in
 | `src/transport/http_listener.cpp` | `listen_loop()`, the plain and TLS connection coroutines (TLS handshake deadline, shutdown registration, close) and `create_server_ssl_context()`. |
 | `src/transport/http_stream.hpp` | `peer_address()`, `send_response()`, `kIsTlsStream`, `kMcpSessionHeader`: helpers over the connection stream shared by the HTTP files. |
 | `src/transport/ws_transport.hpp/.cpp` | Completes the WebSocket handshake and runs `run_message_loop()` with one JSON-RPC message per text frame. |
+| `src/transport/app_ws_transport.hpp/.cpp` | Application WebSocket endpoints (`include/asio_full_mcp/websocket_routes.hpp`): `serve_app_websocket()` runs a route's checks (same origin, connection limit, `authorize`), then serves the connection: one read loop calling `on_message` in order, one writer coroutine draining the send queue (with the byte cap) on the connection's strand, close 1001 at the start of the shutdown drain, `on_close` once. The router calls it for upgrades of registered paths before the MCP bearer check. |
 | `src/transport/stdio_transport.hpp/.cpp` | Non-blocking stdin/stdout running `run_message_loop()` with one message per line: POSIX `stream_descriptor`; on Windows a reader thread with blocking `ReadFile` plus `WriteFile` (pipes there have no overlapped I/O). |
 | `include/asio_full_mcp/common.hpp` | Includes for Boost.Asio/Beast, OpenSSL, nlohmann::json, and the aliases used everywhere. |
 | `include/asio_full_mcp/env.hpp` | `env_long()` and `env_flag()`: every setting is parsed the same way (invalid = default). |

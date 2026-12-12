@@ -16,6 +16,24 @@ compatibility shims.
 
 ### Added
 
+- **Application WebSocket endpoints:** `state.websocket_routes.register_route({.path, .handler, .options})`
+  (`asio_full_mcp/websocket_routes.hpp`) serves WebSocket endpoints besides MCP
+  over WebSocket, e.g. for live dashboards and device control panels.
+  Handler callbacks `authorize` (refuse with any HTTP response before the
+  upgrade), `on_open`, `on_message` (awaited, one at a time, in order) and
+  `on_close` (exactly once). `WebSocketConnection` has thread-safe
+  `send_text()`/`send_binary()` with a per-connection queue cap (overflow
+  closes with 1008), `async_wait_drained()`, `close()`, the upgrade request,
+  peer, TLS flag, path, query and `user_data`. Per-route options: message size limit (1009), queue cap,
+  handshake/idle timeouts with keep-alive pings, same-origin check (403,
+  on by default) and connection limit (503). At shutdown open connections
+  get close 1001 at once. Upgrades of unregistered paths go to the MCP
+  WebSocket transport as before. New example plugin `ws_echo` with
+  `examples/example_server/www/ws-echo.html`. See docs/extending.md,
+  "WebSocket endpoints".
+- `ShutdownCoordinator::register_session()` takes an optional
+  `on_shutdown_start` callback, run on the connection's executor when
+  `initiate_shutdown()` is called.
 - **Tools on and off at runtime:** `register_tool()` now returns a
   `ToolHandle` (`name()`, `enabled()`, `enable()`, `disable()`, `remove()`)
   that switches the tool for the whole server, from any thread. A disabled

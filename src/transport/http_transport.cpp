@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "http_transport.hpp"
+#include "app_ws_transport.hpp"
 #include "asio_full_mcp/env.hpp"
 #include "host_validation.hpp"
 #include "http_mcp_endpoint.hpp"
@@ -77,6 +78,18 @@ net::awaitable<bool> run_http_protocol_loop(
         const std::string_view target = req.target();
         const std::string_view path = target.substr(0, target.find('?'));  // "/?utm=x" -> "/"
         const bool is_upgrade = beast::websocket::is_upgrade(req);
+
+        // Application WebSocket endpoints (websocket_routes.hpp) have their
+        // own checks (same origin, limit, authorize) instead of the MCP
+        // bearer token and session admission below.
+        if (is_upgrade) {
+            if (auto ws_route = state.websocket_routes.match(path)) {
+                if (co_await serve_app_websocket(stream, req, state, std::move(ws_route), path, before_handoff)) {
+                    co_return true;
+                }
+                break;
+            }
+        }
 
         // With enable_mcp_auth(), /mcp and WebSocket upgrades need a valid
         // bearer token; otherwise 401 + WWW-Authenticate starts the client's

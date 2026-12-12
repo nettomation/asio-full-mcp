@@ -11,6 +11,7 @@
 #include "prompt_registry.hpp"
 #include "notification_hub.hpp"
 #include "http_routes.hpp"
+#include "websocket_routes.hpp"
 #include "client_requests.hpp"
 #include "mcp_auth.hpp"
 #include "host_validation.hpp"
@@ -34,6 +35,7 @@ struct McpServerState {
     NotificationHub notifications;
     PendingClientRequests client_requests;  // our elicitation/create requests awaiting the client's answer
     HttpRouteRegistry http_routes;  // plugin pages besides /mcp (e.g. the OAuth sign-in page)
+    WebSocketRouteRegistry websocket_routes;  // plugin WebSocket endpoints besides /mcp
     ServerStats stats;  // usage counts for the local /stats page (stats_routes.hpp)
     std::optional<McpAuthConfig> mcp_auth;  // bearer-token protection of /mcp; see enable_mcp_auth()
     HostValidation host_validation;  // DNS-rebinding protection (Host/Origin), see host_validation.hpp
