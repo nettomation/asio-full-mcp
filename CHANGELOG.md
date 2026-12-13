@@ -16,6 +16,12 @@ compatibility shims.
 
 ### Added
 
+- **Configurable grace period:** `ServerOptions::shutdown_grace`
+  (`std::optional<std::chrono::milliseconds>`) and the environment variable
+  `MCP_SHUTDOWN_GRACE_MS` set the graceful-termination budget that the
+  `on_shutdown` hook and the connection drain share (previously a fixed
+  5 s). The option wins over the variable; the default stays 5 s. A
+  negative option value makes `run_server()` return 1.
 - **Application WebSocket endpoints:** `state.websocket_routes.register_route({.path, .handler, .options})`
   (`asio_full_mcp/websocket_routes.hpp`) serves WebSocket endpoints besides MCP
   over WebSocket, e.g. for live dashboards and device control panels.

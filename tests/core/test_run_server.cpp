@@ -8,6 +8,8 @@
 #include "asio_full_mcp/testing/test_env.hpp"
 
 #include <atomic>
+#include <memory>
+#include <optional>
 #include <chrono>
 #include <csignal>
 #include <future>
@@ -348,7 +350,52 @@ TEST_CASE("run_server: an on_shutdown hook that never ends is cut off by the gra
     const auto started = std::chrono::steady_clock::now();
     REQUIRE_EQ(run_until_sigterm(options), 0);
     const auto took = std::chrono::steady_clock::now() - started;
+    // The default grace period is 5 s (neither shutdown_grace nor
+    // MCP_SHUTDOWN_GRACE_MS set).
+    REQUIRE(!options.shutdown_grace.has_value());
+    REQUIRE(took >= std::chrono::seconds(5));
     REQUIRE(took < std::chrono::seconds(12));
+}
+
+// Runs a server whose on_shutdown hook takes 600 ms and reports whether the
+// hook completed before run_server() returned.
+static bool slow_hook_completes(std::optional<std::chrono::milliseconds> grace) {
+    auto finished = std::make_shared<std::atomic<bool>>(false);
+    ServerOptions options;
+    options.shutdown_grace = grace;
+    options.on_shutdown = [finished](McpServerState&) -> net::awaitable<void> {
+        net::steady_timer timer(co_await net::this_coro::executor, std::chrono::milliseconds(600));
+        co_await timer.async_wait(net::use_awaitable);
+        finished->store(true);
+    };
+    REQUIRE_EQ(run_until_sigterm(options), 0);
+    return finished->load();
+}
+
+TEST_CASE("run_server: shutdown_grace bounds the on_shutdown hook") {
+    asio_full_mcp::testing::unset_env("MCP_SHUTDOWN_GRACE_MS");
+    REQUIRE(slow_hook_completes(std::chrono::milliseconds(1500)));
+    REQUIRE(!slow_hook_completes(std::chrono::milliseconds(200)));
+}
+
+TEST_CASE("run_server: MCP_SHUTDOWN_GRACE_MS when shutdown_grace is unset; the option wins") {
+    asio_full_mcp::testing::set_env("MCP_SHUTDOWN_GRACE_MS", "200");
+    const bool env_short = slow_hook_completes(std::nullopt);
+    const bool option_wins = slow_hook_completes(std::chrono::milliseconds(1500));
+    asio_full_mcp::testing::set_env("MCP_SHUTDOWN_GRACE_MS", "1500");
+    const bool env_long_enough = slow_hook_completes(std::nullopt);
+    asio_full_mcp::testing::unset_env("MCP_SHUTDOWN_GRACE_MS");
+    REQUIRE(!env_short);
+    REQUIRE(option_wins);
+    REQUIRE(env_long_enough);
+}
+
+TEST_CASE("run_server: a negative shutdown_grace returns 1") {
+    ServerOptions options;
+    options.port = unused_port();
+    options.bind_address = "127.0.0.1";
+    options.shutdown_grace = std::chrono::milliseconds(-1);
+    REQUIRE_EQ(asio_full_mcp::run_server(options), 1);
 }
 
 TEST_CASE("run_server: a throwing on_shutdown still drains; a throwing on_started returns 1") {
