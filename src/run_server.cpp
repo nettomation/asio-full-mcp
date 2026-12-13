@@ -3,6 +3,7 @@
 
 #include "asio_full_mcp/run_server.hpp"
 #include "asio_full_mcp/common.hpp"
+#include "asio_full_mcp/env.hpp"
 #include "asio_full_mcp/server_state.hpp"
 #include "asio_full_mcp/static_files.hpp"
 #include "host_validation.hpp"
@@ -57,6 +58,14 @@ int run_server(const ServerOptions& options) {
     const std::string& cert_file = options.cert_file;
     const std::string& key_file = options.key_file;
     const std::string& client_ca_file = options.client_ca_file;
+
+    if (options.shutdown_grace && options.shutdown_grace->count() < 0) {
+        std::cerr << "Error: shutdown_grace must not be negative.\n";
+        return 1;
+    }
+    // ServerOptions::shutdown_grace, else MCP_SHUTDOWN_GRACE_MS, else 5 s.
+    const std::chrono::milliseconds grace_period = options.shutdown_grace.value_or(
+        std::chrono::milliseconds(env_long("MCP_SHUTDOWN_GRACE_MS", 5000, 0)));
 
     if (cert_file.empty() != key_file.empty()) {
         std::cerr << "Error: Both --cert and --key must be provided to enable TLS.\n";
@@ -121,10 +130,9 @@ int run_server(const ServerOptions& options) {
     signals.async_wait([&](const boost::system::error_code& ec, int sig_num) {
         if (ec) return;
         std::cerr << "\nReceived signal " << sig_num << ", initiating graceful shutdown...\n";
-        // The poll (below) waits at most this long for the connections (and
-        // the on_shutdown hook) before force-closing them.
-        static constexpr auto kGracePeriod = std::chrono::seconds(5);
-        const auto deadline = std::chrono::steady_clock::now() + kGracePeriod;
+        // The on_shutdown hook and the drain poll (below) share this one
+        // budget: at the deadline the remaining connections are force-closed.
+        const auto deadline = std::chrono::steady_clock::now() + grace_period;
         if (!options.on_shutdown) {
             begin_drain(deadline);
             return;

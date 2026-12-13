@@ -212,9 +212,29 @@ return asio_full_mcp::run_server(options);
 | Hook | When |
 |---|---|
 | `on_started(state, executor)` | once, after the plugins are applied and the listener is bound (or the stdio transport started), on the thread that called `run_server()`, before the worker threads run. `executor` belongs to the server's `io_context`. An exception makes `run_server()` return 1 |
-| `on_shutdown(state)` | `co_spawn`ed on SIGINT/SIGTERM after the listener stopped accepting, while open connections (HTTP, WebSocket) are still served; the connection drain starts when it completes. It shares the 5 s grace period with the drain: if it is still running then, the remaining connections are force-closed as without the hook. An exception is logged and the drain starts. Not called when stdio mode ends because stdin closed |
+| `on_shutdown(state)` | `co_spawn`ed on SIGINT/SIGTERM after the listener stopped accepting, while open connections (HTTP, WebSocket) are still served; the connection drain starts when it completes. It shares the grace period (`shutdown_grace`, default 5 s) with the drain: if it is still running then, the remaining connections are force-closed as without the hook. An exception is logged and the drain starts. Not called when stdio mode ends because stdin closed |
 
 Without hooks the shutdown sequence is unchanged.
+
+**Grace period.** `options.shutdown_grace` (`std::optional<std::chrono::milliseconds>`)
+is the whole budget of the graceful termination, counted from the signal:
+
+1. the listener stops accepting;
+2. `on_shutdown` runs (if set) while open connections are still served;
+3. when it completes (or at the deadline), the open connections are told to
+   end and drained;
+4. at the deadline, connections still open are force-closed; the
+   `io_context` then gets at most 2 s more to stop.
+
+The hook and the drain share this one deadline; time the hook uses is
+gone from the drain. Unset, `MCP_SHUTDOWN_GRACE_MS` decides (default
+`5000`). A negative value makes `run_server()` return 1; there is no upper
+bound. Apps whose `on_shutdown` drives hardware to a safe state and needs
+longer than 5 s raise it:
+
+```cpp
+options.shutdown_grace = std::chrono::seconds(15);
+```
 
 `run_server(options)` returns 1 with a message when only one of
 `cert_file`/`key_file` is set, `bind_address` is not an IP address or TLS

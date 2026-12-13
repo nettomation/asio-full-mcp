@@ -55,6 +55,7 @@ Read once at startup. Unset or invalid values mean the default.
 |---|---|---|
 | `MCP_MAX_SESSIONS` | `1000` | Max live MCP sessions (all transports); when full, new sessions get `503` + `Retry-After`. Also the max of open 2026-07-28 `subscriptions/listen` streams (all transports together). |
 | `MCP_STATS` | on | Usage statistics at `/stats` (HTML) and `/stats.json`, answered only to direct requests on the server itself (loopback, no proxy headers); through a tunnel/proxy they are 404. Counts only, no personal data. `0` turns the pages and the log line off. |
+| `MCP_SHUTDOWN_GRACE_MS` | `5000` | Grace period of the graceful termination on SIGINT/SIGTERM, in milliseconds (whole number >= 0): covers the `on_shutdown` hook and the drain of open connections together; what is still open then is force-closed. A value set in `ServerOptions::shutdown_grace` wins over this. See [Lifecycle hooks](building.md#lifecycle-hooks-on_started-and-on_shutdown). |
 | `MCP_STATS_LOG_MINUTES` | `60` | Interval of the `stats {...}` line in the server log (the record that survives restarts); `0` = off. |
 | `MCP_INIT_MAX_PER_MINUTE` | `30` | New sessions (`initialize`, WebSocket upgrades) per client IP per minute; `429` beyond. |
 | `MCP_STATELESS_MAX_PER_MINUTE` | `600` | Sessionless (2026-07-28) HTTP requests per client IP per minute; `429` beyond. |

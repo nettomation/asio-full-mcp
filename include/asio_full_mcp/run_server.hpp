@@ -7,6 +7,7 @@
 #include <boost/asio/awaitable.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <functional>
 #include <optional>
 #include <string>
@@ -80,10 +81,20 @@ struct ServerOptions {
     // co_spawned on SIGINT/SIGTERM after the listener stopped accepting, while
     // open connections are still served (e.g. to tell clients or switch
     // devices off); the drain of the connections starts when it completes.
-    // Bounded by the grace period (5 s): if it has not completed by then the
-    // remaining connections are force-closed as without the hook.
+    // Bounded by the grace period (shutdown_grace): if it has not completed
+    // by then the remaining connections are force-closed as without the hook.
     // Not called when the stdio transport ends because stdin closed.
     std::function<boost::asio::awaitable<void>(McpServerState& state)> on_shutdown = {};
+
+    // Grace period of the graceful termination on SIGINT/SIGTERM, counted
+    // from the signal: it covers the on_shutdown hook AND the drain of the
+    // open connections after it (one budget, not one each). Connections still
+    // open at its end are force-closed; the io_context then gets at most 2 s
+    // more to stop. Unset: MCP_SHUTDOWN_GRACE_MS decides (a whole number
+    // >= 0; unset or invalid = 5000). Set: this value wins over the
+    // environment; a negative value makes run_server() return 1. No upper
+    // bound. 0 = force-close at once (the hook is started but not awaited).
+    std::optional<std::chrono::milliseconds> shutdown_grace = std::nullopt;
 };
 
 // Reads the flags above from the command line. Unknown arguments, a flag
@@ -94,7 +105,8 @@ ServerOptions parse_server_options(int argc, char* argv[]);
 
 // Runs the server with `options`. Returns 1 (with a message on stderr)
 // when only one of cert_file/key_file is set, bind_address is not an IP
-// address or TLS can't be initialised; otherwise 0 after a clean stop.
+// address, shutdown_grace is negative or TLS can't be initialised;
+// otherwise 0 after a clean stop.
 int run_server(const ServerOptions& options);
 
 // The simple path: run_server(parse_server_options(argc, argv)).
